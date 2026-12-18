@@ -118,16 +118,23 @@ func (s *syncer) removeGeneratedDir(relDir string) {
 }
 
 func (s *syncer) removeGeneratedFilesInDir(relDir string) {
+	s.removeGeneratedFilesInDirExcept(relDir, nil, "adapter 已关闭")
+}
+
+func (s *syncer) removeGeneratedFilesInDirExcept(relDir string, keep map[string]bool, reason string) {
 	dir := filepath.Join(s.root, filepath.FromSlash(relDir))
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
 	for _, e := range entries {
+		if e.IsDir() || keep[e.Name()] {
+			continue
+		}
 		file := filepath.Join(dir, e.Name())
-		if !e.IsDir() && isGeneratedFile(file) {
+		if isGeneratedFile(file) {
 			os.Remove(file)
-			s.log("rm    %s/%s（adapter 已关闭）", relDir, e.Name())
+			s.log("rm    %s/%s（%s）", relDir, e.Name(), reason)
 		}
 	}
 }
@@ -170,21 +177,26 @@ func runSync(root string) error {
 		return fmt.Errorf("读取 .ai/AGENTS.md 失败: %w", err)
 	}
 	ruleFiles := s.listAi("rules")
-	type ruleDoc struct{ name, body string }
+	type ruleDoc struct {
+		name, body string
+	}
 	rules := make([]ruleDoc, 0, len(ruleFiles))
 	for _, f := range ruleFiles {
 		body, err := s.readAi("rules/" + f)
 		if err != nil {
 			return err
 		}
-		rules = append(rules, ruleDoc{f, body})
+		rules = append(rules, ruleDoc{name: f, body: body})
 	}
 
 	// 1) 通用 AGENTS.md（Qoder / Codex / Amp 等直接读取）
 	if adapters.Agents == nil || *adapters.Agents {
-		idx := make([]string, 0, len(ruleFiles))
-		for _, f := range ruleFiles {
-			idx = append(idx, fmt.Sprintf("- `.ai/rules/%s`", f))
+		idx := make([]string, 0, len(rules))
+		for _, r := range rules {
+			idx = append(idx, fmt.Sprintf("- `.ai/rules/%s`", r.name))
+		}
+		if len(idx) == 0 {
+			idx = append(idx, "- `.ai/rules/` 暂无规则文件（由产品组/项目自行维护）")
 		}
 		p := cfg.Project
 		var info []string
@@ -219,7 +231,7 @@ func runSync(root string) error {
 
 	// 2) Claude Code: CLAUDE.md + .claude/agents + .claude/skills + .claude/commands
 	if adapters.Claude {
-		s.safeWrite("CLAUDE.md", syncMark+"\n\n@.ai/AGENTS.md\n\n规范/Agent/Skill/命令/记忆位于 .ai/ 目录，按 .ai/AGENTS.md 的会话启动流程使用。\n")
+		s.safeWrite("CLAUDE.md", syncMark+"\n\n@.ai/AGENTS.md\n\n规则/Agent/Skill/命令/记忆位于 .ai/ 目录，按 .ai/AGENTS.md 的会话启动流程使用。\n")
 		s.copyMdDirWithMark("agents", ".claude/agents")
 
 		skillsDst := filepath.Join(root, ".claude", "skills")
@@ -245,12 +257,16 @@ func runSync(root string) error {
 
 	// 3) Cursor: .cursor/rules/*.mdc + .cursor/commands/*.md
 	if adapters.Cursor {
+		keepMdc := map[string]bool{}
 		for _, r := range rules {
 			title := strings.TrimLeft(strings.SplitN(r.body, "\n", 2)[0], "# ")
+			dstName := strings.TrimSuffix(r.name, ".md") + ".mdc"
+			keepMdc[dstName] = true
 			mdc := fmt.Sprintf("---\ndescription: %s（团队规范，来自 .ai/rules/%s）\nalwaysApply: true\n---\n%s\n\n%s\n",
 				title, r.name, syncMark, r.body)
-			s.safeWrite(".cursor/rules/"+strings.TrimSuffix(r.name, ".md")+".mdc", mdc)
+			s.safeWrite(".cursor/rules/"+dstName, mdc)
 		}
+		s.removeGeneratedFilesInDirExcept(".cursor/rules", keepMdc, "规则文件已移除")
 		s.copyMdDirWithMark("commands", ".cursor/commands")
 	} else {
 		s.removeGeneratedFilesInDir(".cursor/rules")

@@ -1,5 +1,5 @@
 {
-  "$comment": ".ai 工作区配置。adapters 控制 sync 生成哪些工具的适配文件（可由 init-workspace 按 aiTools 选择自动生成）。project 信息供规范文案与生成文件头部展示。repos 仅工作区布局下由 init-workspace 写入。",
+  "$comment": ".ai 工作区配置。adapters 控制 sync 生成哪些工具的适配文件（由 init 按 aiTools 选择自动生成）。project 信息供生成的 AGENTS.md 等项目展示。repos 由 init / project add|remove 按工作区仓库列表写入（工作区布局与 hub 工作区），sync 在根 AGENTS.md 的项目信息中展示子工程仓库。",
   "version": 1,
   "project": {
     "name": "my-project",

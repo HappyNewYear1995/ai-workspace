@@ -10,7 +10,7 @@
   "aiTools": ["qoder", "claude", "cursor"],
   "preferredModel": "",
   "projects": [
-    { "project": "or" },
-    { "project": "icu", "preferredModel": "claude-sonnet-4.5" }
+    { "project": "henan-renmin-v3.2.0" },
+    { "project": "shannxi-ge3201-v3.3.0", "preferredModel": "claude-sonnet-4.5" }
   ]
 }

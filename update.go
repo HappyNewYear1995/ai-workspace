@@ -25,7 +25,7 @@ const updateUsage = `用法: aiw update [--check] [--force]
   读取 GitHub Release 最新发布，下载当前平台发布包，校验版本后替换 aiw 二进制。
   --check   仅检查是否有新版本，不下载
   --force   同版本或当前版本更高时仍强制安装最新发布版
-更新二进制后，用 aiw install <工作区或仓库> --update --hooks 更新工作区内核。`
+更新二进制后，用 aiw install <工作区或仓库> --update --hooks 更新工作区结构模板。`
 
 type releaseAsset struct {
 	Name               string `json:"name"`
@@ -138,7 +138,7 @@ func runUpdate(check, force bool) error {
 		return err
 	}
 	fmt.Printf("[aiw update] 已更新：%s → aiw %s\n", exe, latest)
-	fmt.Println("[aiw update] 下一步：aiw install <工作区或仓库> --update --hooks 用新内核更新工作区")
+	fmt.Println("[aiw update] 下一步：aiw install <工作区或仓库> --update --hooks 更新工作区结构模板")
 	return nil
 }
 

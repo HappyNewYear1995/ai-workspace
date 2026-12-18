@@ -2,7 +2,7 @@ package main
 
 import "embed"
 
-// template/.ai 规范内核与 hooks/ 共享钩子直接打进二进制，运行时零外部文件依赖。
+// template/.ai 结构骨架与 hooks/ 钩子分发器直接打进二进制，运行时零外部文件依赖；aiw 不内置任何团队规范。
 
 //go:embed all:template
 var templateFS embed.FS

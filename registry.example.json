@@ -1,56 +1,68 @@
 {
-  "$comment": "产品组知识库仓库（hub）根目录 registry.json 模板：维护 产品 / 交付组 / 项目 / 版本分支 关联表。复制到 hub 仓库根改名 registry.json 按实际修改；base.commit 用 git rev-parse --short HEAD 取产品分支当前提交，每次下发合并后更新并提 PR。",
-  "product": "peri-aid",
-  "name": "瑞智围术期决策辅助系统",
-  "description": "围术期决策辅助产品线",
-  "productRepo": "git@example.com:product/peri-aid-hub.git",
-  "branchConvention": "proj/<project-code>",
-  "branches": [
-    { "version": "1.2", "branch": "release/1.2", "stage": "active" },
-    { "version": "1.1", "branch": "release/1.1", "stage": "maintenance" }
-  ],
+  "$comment": "产品组知识库仓库（hub）根目录 registry.json 模板（schemaVersion 2）：维护 产品 / 主线版本 / 交付组 / 项目 / 组件 关联表。版本分三层且互相独立：mainlines[].version 为产品主线版本；projects[].version 为项目交付版本；projects[].components[].version 为组件自身版本。分支名由 hub 按自身分支规范显式填写，aiw 只读取字段、不内置任何分支命名/流程约定（示例分支名仅演示结构）。组件基线有效分支解析顺序：components[].baseline.branch > mainline(baseline.line 或 project.mainline).branch；components[].baseline.commit 记录该组件产品分支上次下发/合并到的提交（仅本仓库有效，每次下发后更新并提 PR），baseline.version 记录上次合入的主线版本（展示/核对用）。版本历史以各组件仓库 tag 与 hub 提交为准，registry 只保存当前有效指针；1.1 及更早的 branches/base/repos 旧字段仍可只读兼容。",
+  "schemaVersion": 2,
+  "product": {
+    "code": "peri-aid",
+    "name": "瑞智围术期决策辅助系统",
+    "description": "围术期决策辅助产品线",
+    "hubRepo": "git@example.com:product/peri-aid-hub.git"
+  },
   "groups": [
     { "code": "delivery-a", "name": "交付一组" },
     { "code": "delivery-b", "name": "交付二组" }
   ],
+  "mainlines": [
+    { "line": "3.2", "version": "3.2.0", "branch": "mainline/v3.2.0", "stage": "active" },
+    { "line": "3.3", "version": "3.3.0", "branch": "mainline/v3.3.0", "stage": "active" },
+    { "line": "3.1", "version": "3.1.0", "branch": "mainline/v3.1.0", "stage": "maintenance" }
+  ],
   "projects": [
     {
-      "code": "or",
-      "name": "手术室决策项目",
-      "description": "交付给甲医院的围术期决策项目",
+      "code": "henan-renmin-v3.2.0",
+      "name": "河南人民项目",
+      "description": "交付给河南某医院的项目",
       "group": "delivery-a",
-      "base": { "version": "1.2", "branch": "release/1.2", "commit": "3f2c9a1" },
-      "branch": "proj/or",
-      "repos": [
+      "branch": "project/henan-renmin-v3.2.0",
+      "version": "1.4.0",
+      "mainline": "3.2",
+      "components": [
         {
-          "name": "or-backend",
+          "name": "henan-renmin-backend",
           "type": "backend",
-          "url": "git@example.com:product/or-backend.git",
-          "branch": "proj/or"
+          "url": "git@example.com:product/henan-renmin-backend.git",
+          "branch": "project/henan-renmin-v3.2.0",
+          "version": "2.1.0",
+          "baseline": { "line": "3.2", "version": "3.2.0", "commit": "3f2c9a1" }
         },
         {
-          "name": "or-frontend",
+          "name": "henan-renmin-frontend",
           "type": "frontend",
-          "url": "git@example.com:product/or-frontend.git",
-          "branch": "proj/or"
+          "url": "git@example.com:product/henan-renmin-frontend.git",
+          "branch": "project/henan-renmin-v3.2.0",
+          "version": "1.8.0",
+          "baseline": { "branch": "mainline/v3.2.0", "version": "3.2.0", "commit": "8b7d2e4" }
         }
       ]
     },
     {
-      "code": "icu",
-      "name": "重症监护决策项目",
-      "description": "交付给乙医院的重症项目",
+      "code": "shannxi-ge3201-v3.3.0",
+      "name": "通用3201项目",
+      "description": "交付给陕西某医院的项目",
       "group": "delivery-b",
-      "base": { "version": "1.2", "branch": "release/1.2", "commit": "3f2c9a1" },
-      "branch": "proj/icu",
-      "repos": [
+      "branch": "project/shannxi-ge3201-v3.3.0",
+      "version": "2.0.1",
+      "mainline": "3.3",
+      "components": [
         {
-          "name": "icu-backend",
+          "name": "shannxi-ge3201-backend",
           "type": "backend",
-          "url": "git@example.com:product/icu-backend.git",
-          "branch": "proj/icu"
+          "url": "git@example.com:product/shannxi-ge3201-backend.git",
+          "branch": "project/shannxi-ge3201-v3.3.0",
+          "version": "0.9.2",
+          "baseline": { "version": "3.3.0", "commit": "4a92d10" }
         }
-      ]
+      ],
+      "preferredModel": "claude-sonnet-4.5"
     }
   ]
 }

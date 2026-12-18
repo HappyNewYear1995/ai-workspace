@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,17 +10,20 @@ import (
 	"strings"
 )
 
-type wsRepo struct {
-	Name   string `json:"name"`
-	Type   string `json:"type"`
-	Url    string `json:"url"`
-	Branch string `json:"branch,omitempty"`
+type wsBaseline struct {
+	Line    string `json:"line,omitempty"`    // 可选：覆盖工程 mainline
+	Branch  string `json:"branch,omitempty"`  // 可选：覆盖主线默认分支
+	Version string `json:"version,omitempty"` // 上次合入的主线版本（展示/核对用）
+	Commit  string `json:"commit,omitempty"`  // 该组件产品分支上次下发/合并到的提交
 }
 
-type wsBase struct {
-	Version string `json:"version,omitempty"`
-	Branch  string `json:"branch,omitempty"`
-	Commit  string `json:"commit,omitempty"`
+type wsRepo struct {
+	Name     string      `json:"name"`
+	Type     string      `json:"type"`
+	Url      string      `json:"url"`
+	Branch   string      `json:"branch,omitempty"`
+	Version  string      `json:"version,omitempty"`  // 组件独立版本
+	Baseline *wsBaseline `json:"baseline,omitempty"` // 产品主线基线
 }
 
 type wsHub struct {
@@ -32,9 +36,11 @@ type wsProject struct {
 	Code           string   `json:"code"`
 	Name           string   `json:"name"`
 	Description    string   `json:"description,omitempty"`
-	Project        string   `json:"project,omitempty"` // 注册表 registry.json 中的引用
-	Group          string   `json:"group,omitempty"`   // 交付组
-	Base           *wsBase  `json:"base,omitempty"`    // 产品分支基线
+	Project        string   `json:"project,omitempty"`  // 注册表 registry.json 中的引用
+	Group          string   `json:"group,omitempty"`    // 交付组
+	Branch         string   `json:"branch,omitempty"`   // 项目分支（registry 显式配置，aiw 不推断命名）
+	Version        string   `json:"version,omitempty"`  // 项目交付版本（独立）
+	Mainline       string   `json:"mainline,omitempty"` // 默认跟踪的主线版本线（mainlines[].line）
 	Repos          []wsRepo `json:"repos"`
 	AiTools        []string `json:"aiTools,omitempty"`
 	PreferredModel string   `json:"preferredModel,omitempty"`
@@ -52,10 +58,18 @@ type wsConfig struct {
 	Projects       []wsProject `json:"projects"`
 }
 
-// ---------- 产品/项目/版本关联注册表（位于产品组知识库仓库 registry.json） ----------
+// ---------- 产品/项目/组件/版本关联注册表（位于产品组知识库仓库 registry.json，schemaVersion 2） ----------
 
-type regBranch struct {
-	Version string `json:"version"`
+type regProduct struct {
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	HubRepo     string `json:"hubRepo,omitempty"`
+}
+
+type regMainline struct {
+	Line    string `json:"line"`
+	Version string `json:"version,omitempty"`
 	Branch  string `json:"branch"`
 	Stage   string `json:"stage,omitempty"`
 }
@@ -65,16 +79,129 @@ type regGroup struct {
 	Name string `json:"name,omitempty"`
 }
 
+type regProject struct {
+	Code           string   `json:"code"`
+	Name           string   `json:"name"`
+	Description    string   `json:"description,omitempty"`
+	Group          string   `json:"group,omitempty"`
+	Branch         string   `json:"branch,omitempty"`
+	Version        string   `json:"version,omitempty"`
+	Mainline       string   `json:"mainline,omitempty"`
+	Components     []wsRepo `json:"components,omitempty"`
+	AiTools        []string `json:"aiTools,omitempty"`
+	PreferredModel string   `json:"preferredModel,omitempty"`
+}
+
 type registry struct {
-	Comment          string      `json:"$comment,omitempty"`
-	Product          string      `json:"product"`
-	Name             string      `json:"name"`
-	Description      string      `json:"description,omitempty"`
-	ProductRepo      string      `json:"productRepo,omitempty"`
-	BranchConvention string      `json:"branchConvention,omitempty"`
-	Branches         []regBranch `json:"branches,omitempty"`
-	Groups           []regGroup  `json:"groups,omitempty"`
-	Projects         []wsProject `json:"projects"`
+	Comment       string        `json:"$comment,omitempty"`
+	SchemaVersion int           `json:"schemaVersion,omitempty"`
+	Product       regProduct    `json:"product"`
+	Groups        []regGroup    `json:"groups,omitempty"`
+	Mainlines     []regMainline `json:"mainlines,omitempty"`
+	Projects      []regProject  `json:"projects"`
+}
+
+// schemaVersion 1（1.1 及更早）只读兼容结构
+type legacyRegBranch struct {
+	Version string `json:"version"`
+	Branch  string `json:"branch"`
+	Stage   string `json:"stage,omitempty"`
+}
+
+type legacyRegProjectBase struct {
+	Version string `json:"version"`
+	Branch  string `json:"branch,omitempty"`
+}
+
+type legacyRegRepo struct {
+	Name   string      `json:"name"`
+	Type   string      `json:"type"`
+	Url    string      `json:"url"`
+	Branch string      `json:"branch,omitempty"`
+	Base   *wsBaseline `json:"base,omitempty"`
+}
+
+type legacyRegProject struct {
+	Code           string                `json:"code"`
+	Name           string                `json:"name"`
+	Description    string                `json:"description,omitempty"`
+	Project        string                `json:"project,omitempty"`
+	Group          string                `json:"group,omitempty"`
+	Branch         string                `json:"branch,omitempty"`
+	Base           *legacyRegProjectBase `json:"base,omitempty"`
+	Repos          []legacyRegRepo       `json:"repos,omitempty"`
+	AiTools        []string              `json:"aiTools,omitempty"`
+	PreferredModel string                `json:"preferredModel,omitempty"`
+}
+
+type legacyRegistry struct {
+	Comment     string             `json:"$comment,omitempty"`
+	Product     string             `json:"product"`
+	Name        string             `json:"name"`
+	Description string             `json:"description,omitempty"`
+	ProductRepo string             `json:"productRepo,omitempty"`
+	Branches    []legacyRegBranch  `json:"branches,omitempty"`
+	Groups      []regGroup         `json:"groups,omitempty"`
+	Projects    []legacyRegProject `json:"projects"`
+}
+
+func normalizeLegacyRegistry(lr legacyRegistry) registry {
+	r := registry{
+		Comment:       lr.Comment,
+		SchemaVersion: 2,
+		Product: regProduct{
+			Code:        lr.Product,
+			Name:        lr.Name,
+			Description: lr.Description,
+			HubRepo:     lr.ProductRepo,
+		},
+		Groups: lr.Groups,
+	}
+	for _, b := range lr.Branches {
+		r.Mainlines = append(r.Mainlines, regMainline{
+			Line:    b.Version,
+			Version: b.Version,
+			Branch:  b.Branch,
+			Stage:   b.Stage,
+		})
+	}
+	for _, lp := range lr.Projects {
+		code := lp.Code
+		if code == "" {
+			code = lp.Project
+		}
+		baseVersion, baseBranch := "", ""
+		if lp.Base != nil {
+			baseVersion, baseBranch = lp.Base.Version, lp.Base.Branch
+		}
+		rp := regProject{
+			Code:           code,
+			Name:           lp.Name,
+			Description:    lp.Description,
+			Group:          lp.Group,
+			Branch:         lp.Branch,
+			Mainline:       baseVersion,
+			AiTools:        lp.AiTools,
+			PreferredModel: lp.PreferredModel,
+		}
+		for _, lr := range lp.Repos {
+			comp := wsRepo{Name: lr.Name, Type: lr.Type, Url: lr.Url, Branch: lr.Branch}
+			bs := &wsBaseline{Line: baseVersion}
+			if lr.Base != nil {
+				bs.Branch = lr.Base.Branch
+				bs.Commit = lr.Base.Commit
+			}
+			if bs.Branch == "" {
+				bs.Branch = baseBranch
+			}
+			if bs.Line != "" || bs.Branch != "" || bs.Commit != "" {
+				comp.Baseline = bs
+			}
+			rp.Components = append(rp.Components, comp)
+		}
+		r.Projects = append(r.Projects, rp)
+	}
+	return r
 }
 
 func loadRegistry(hubDir string) (*registry, error) {
@@ -82,11 +209,83 @@ func loadRegistry(hubDir string) (*registry, error) {
 	if err != nil {
 		return nil, err
 	}
-	var r registry
-	if err := json.Unmarshal(b, &r); err != nil {
+	var probe struct {
+		SchemaVersion int             `json:"schemaVersion"`
+		Product       json.RawMessage `json:"product"`
+	}
+	if err := json.Unmarshal(b, &probe); err != nil {
 		return nil, fmt.Errorf("解析 registry.json 失败: %w", err)
 	}
+	isV2 := probe.SchemaVersion >= 2
+	if !isV2 {
+		p := bytes.TrimSpace(probe.Product)
+		isV2 = len(p) > 0 && p[0] == '{'
+	}
+	if isV2 {
+		var r registry
+		if err := json.Unmarshal(b, &r); err != nil {
+			return nil, fmt.Errorf("解析 registry.json 失败: %w", err)
+		}
+		if r.SchemaVersion == 0 {
+			r.SchemaVersion = 2
+		}
+		return &r, nil
+	}
+	var lr legacyRegistry
+	if err := json.Unmarshal(b, &lr); err != nil {
+		return nil, fmt.Errorf("解析 registry.json 失败: %w", err)
+	}
+	r := normalizeLegacyRegistry(lr)
 	return &r, nil
+}
+
+func (r *registry) mainlineByLine(line string) *regMainline {
+	if r == nil || line == "" {
+		return nil
+	}
+	for i := range r.Mainlines {
+		if r.Mainlines[i].Line == line {
+			return &r.Mainlines[i]
+		}
+	}
+	return nil
+}
+
+func (r *registry) findProject(code string) *regProject {
+	if r == nil || code == "" {
+		return nil
+	}
+	for i := range r.Projects {
+		if r.Projects[i].Code == code {
+			return &r.Projects[i]
+		}
+	}
+	return nil
+}
+
+// wsProjectFromReg 把注册表工程（components）转为内部工程快照（repos）；
+// 分支只继承 registry 显式值，不推断任何命名约定
+func wsProjectFromReg(rp regProject) wsProject {
+	repos := make([]wsRepo, len(rp.Components))
+	copy(repos, rp.Components)
+	p := wsProject{
+		Code:           rp.Code,
+		Name:           rp.Name,
+		Description:    rp.Description,
+		Group:          rp.Group,
+		Branch:         rp.Branch,
+		Version:        rp.Version,
+		Mainline:       rp.Mainline,
+		Repos:          repos,
+		AiTools:        rp.AiTools,
+		PreferredModel: rp.PreferredModel,
+	}
+	for i := range p.Repos {
+		if p.Repos[i].Branch == "" && p.Branch != "" {
+			p.Repos[i].Branch = p.Branch
+		}
+	}
+	return p
 }
 
 // resolveProject 合并本地 spec 与注册表条目：本地非空字段优先，其余取自 registry
@@ -97,10 +296,7 @@ func resolveProject(spec wsProject, reg *registry) wsProject {
 		if key == "" {
 			key = spec.Code
 		}
-		for _, rp := range reg.Projects {
-			if rp.Code != key && rp.Project != key {
-				continue
-			}
+		if rp := reg.findProject(key); rp != nil {
 			if out.Code == "" {
 				out.Code = rp.Code
 			}
@@ -113,11 +309,17 @@ func resolveProject(spec wsProject, reg *registry) wsProject {
 			if out.Group == "" {
 				out.Group = rp.Group
 			}
-			if out.Base == nil {
-				out.Base = rp.Base
+			if out.Branch == "" {
+				out.Branch = rp.Branch
+			}
+			if out.Version == "" {
+				out.Version = rp.Version
+			}
+			if out.Mainline == "" {
+				out.Mainline = rp.Mainline
 			}
 			if len(out.Repos) == 0 {
-				out.Repos = rp.Repos
+				out.Repos = wsProjectFromReg(*rp).Repos
 			}
 			if len(out.AiTools) == 0 {
 				out.AiTools = rp.AiTools
@@ -125,7 +327,6 @@ func resolveProject(spec wsProject, reg *registry) wsProject {
 			if out.PreferredModel == "" {
 				out.PreferredModel = rp.PreferredModel
 			}
-			break
 		}
 	}
 	if out.Code == "" {
@@ -133,6 +334,11 @@ func resolveProject(spec wsProject, reg *registry) wsProject {
 	}
 	if out.Name == "" {
 		out.Name = out.Code
+	}
+	for i := range out.Repos {
+		if out.Repos[i].Branch == "" && out.Branch != "" {
+			out.Repos[i].Branch = out.Branch
+		}
 	}
 	return out
 }
@@ -210,15 +416,15 @@ func writePointerAgentsMd(repoDir string, repo wsRepo, project wsProject) string
 
 本仓库是 **%s（%s）** 工作区的子工程（类型：%s）。
 
-团队规范、Agent 角色、Skill 工作流与共享记忆位于工作区根目录 `+"`../.ai/`"+`：
+团队规则、Agent 角色、Skill 工作流与共享记忆位于工作区根目录 `+"`../.ai/`"+`：
 
-1. 会话启动先读 `+"`../.ai/AGENTS.md`"+`，遵循其中的启动流程、三层知识结构与规范优先级；
-2. 编码/提交/评审/安全规范见 `+"`../.ai/rules/`"+`；
+1. 会话启动先读 `+"`../.ai/AGENTS.md`"+`，遵循其中的启动流程、知识分层与规范优先级；
+2. 规则/Agent/Skill/命令见 `+"`../.ai/rules/`"+`、`+"`../.ai/agents/`"+`、`+"`../.ai/skills/`"+`、`+"`../.ai/commands/`"+`（规范由产品组/项目维护，aiw 不内置）；
 3. 排查问题前先检索 `+"`../.ai/memory/`"+`（产品级）与 `+"`../.ai-local/memory/`"+`（项目级，如有）；
-   解决新坑后写回：产品级（多项目通用）→ `+"`../.ai/memory/`"+`，仅本工作区适用 → `+"`../.ai-local/memory/`"+`，并更新对应 MEMORY.md 索引。
+   解决新坑后写回：产品/团队级（多项目通用）→ `+"`../.ai/memory/`"+`，仅本工作区适用 → `+"`../.ai-local/memory/`"+`，并更新对应 MEMORY.md 索引。
 
 **独立克隆本仓库时（`+"`../.ai`"+` 不存在）**：从团队 AI-WORKSPACE 获取 aiw 二进制（dist/ 目录），执行
-`+"`aiw install <本仓库路径>`"+` 在仓库内安装完整规范。
+`+"`aiw install <本仓库路径>`"+` 在仓库内安装 .ai/ 结构骨架。
 `, project.Name, project.Code, repo.Type)
 	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
 		return "fail（写入失败）"
@@ -246,6 +452,34 @@ func patchAiConfig(aiDir string, project wsProject, aiTools []string, preferredM
 			cfg.Repos = append(cfg.Repos, aiRepoRef{Name: r.Name, Type: r.Type, Branch: r.Branch})
 		}
 	}
+	return writeAiConfig(aiDir, cfg)
+}
+
+func buildAiRepoRefs(projects []wsProject) []aiRepoRef {
+	var refs []aiRepoRef
+	seen := map[string]bool{}
+	for _, p := range projects {
+		for _, r := range p.Repos {
+			if r.Name == "" || seen[r.Name] {
+				continue
+			}
+			seen[r.Name] = true
+			refs = append(refs, aiRepoRef{Name: r.Name, Type: r.Type, Branch: r.Branch})
+		}
+	}
+	return refs
+}
+
+// updateAiConfigRepos 按工作区工程快照刷新 .ai/config.json 的 repos（hub 工作区在 init / project add|remove 后调用）
+func updateAiConfigRepos(aiDir string, projects []wsProject) error {
+	if !fileExists(filepath.Join(aiDir, "config.json")) {
+		return nil
+	}
+	cfg, err := readAiConfig(aiDir)
+	if err != nil {
+		return err
+	}
+	cfg.Repos = buildAiRepoRefs(projects)
 	return writeAiConfig(aiDir, cfg)
 }
 
@@ -307,9 +541,9 @@ func initProject(project wsProject, opts initOpts) []string {
 		}
 		mode := "全新安装"
 		if hasAi {
-			mode = "升级模式，memory 已保留"
+			mode = "升级模式，团队文件与 memory 已保留"
 		}
-		report = append(report, fmt.Sprintf("ok    %s: .ai/ 内核与适配层已安装到仓库内（%s）", project.Code, mode))
+		report = append(report, fmt.Sprintf("ok    %s: .ai/ 结构骨架与适配层已安装到仓库内（%s）", project.Code, mode))
 		return report
 	}
 
@@ -328,9 +562,9 @@ func initProject(project wsProject, opts initOpts) []string {
 	upgrade := fileExists(filepath.Join(targetAi, "config.json"))
 	if upgrade {
 		if err := overwriteAiKernel(targetAi); err != nil {
-			return append(report, fmt.Sprintf("fail  %s: 升级 .ai/ 内核失败（%v）", project.Code, err))
+			return append(report, fmt.Sprintf("fail  %s: 升级 .ai/ 结构模板失败（%v）", project.Code, err))
 		}
-	} else if err := copyTreeFS(templateFS, templateAiRoot, targetAi); err != nil {
+	} else if err := installAiKernelFresh(targetAi); err != nil {
 		return append(report, fmt.Sprintf("fail  %s: 安装 .ai/ 失败（%v）", project.Code, err))
 	}
 	if err := patchAiConfig(targetAi, project, aiTools, preferredModel); err != nil {
@@ -340,7 +574,7 @@ func initProject(project wsProject, opts initOpts) []string {
 		return append(report, fmt.Sprintf("fail  %s: %v", project.Code, err))
 	}
 	if upgrade {
-		report = append(report, fmt.Sprintf("ok    %s: 工作区级 .ai/ 已升级（memory 保留）并重新生成适配层", project.Code))
+		report = append(report, fmt.Sprintf("ok    %s: 工作区级 .ai/ 结构模板已更新（团队文件与 memory 保留）并重新生成适配层", project.Code))
 	} else {
 		report = append(report, fmt.Sprintf("ok    %s: 工作区级 .ai/ 与适配层已生成", project.Code))
 	}
@@ -481,23 +715,23 @@ func runInitWithHub(cfg wsConfig, root string, hooksFlag bool) error {
 		report = append(report, fmt.Sprintf("note  %s: 未找到 registry.json，按本地配置继续（项目需自带仓库列表）", hubName))
 	}
 
-	// 知识库根 .ai/：已有则沿用（hub 维护），没有则装入平台内核作为产品层
+	// 知识库根 .ai/：已有则沿用（hub 维护），没有则装入 .ai/ 结构骨架作为产品层
 	hubAi := filepath.Join(hubDir, ".ai")
 	if !fileExists(filepath.Join(hubAi, "config.json")) {
-		if err := copyTreeFS(templateFS, templateAiRoot, hubAi); err != nil {
+		if err := installAiKernelFresh(hubAi); err != nil {
 			return fmt.Errorf("初始化知识库 .ai/ 失败: %w", err)
 		}
 		if ac, err := readAiConfig(hubAi); err == nil {
 			productName := hubName
 			productDesc := ""
 			if reg != nil {
-				if reg.Product != "" {
-					productName = reg.Product
+				if reg.Product.Code != "" {
+					productName = reg.Product.Code
 				}
-				if reg.Description != "" {
-					productDesc = reg.Description
-				} else if reg.Name != "" {
-					productDesc = reg.Name
+				if reg.Product.Description != "" {
+					productDesc = reg.Product.Description
+				} else if reg.Product.Name != "" {
+					productDesc = reg.Product.Name
 				}
 			}
 			ac.Project.Name = productName
@@ -512,9 +746,6 @@ func runInitWithHub(cfg wsConfig, root string, hooksFlag bool) error {
 		report = append(report, fmt.Sprintf("ok    %s: 知识库根 .ai/ 已初始化（产品层）", hubName))
 	} else {
 		report = append(report, fmt.Sprintf("ok    %s: 使用知识库自带的 .ai/（产品层）", hubName))
-	}
-	if err := runSync(hubDir); err != nil {
-		return err
 	}
 
 	ignores := []string{".ai-local/", "workspace.json", stagedConfigName}
@@ -538,7 +769,11 @@ func runInitWithHub(cfg wsConfig, root string, hooksFlag bool) error {
 		snap.PreferredModel = cfg.PreferredModel
 	}
 	if reg != nil {
-		snap.Product = reg.Product
+		if reg.Product.Code != "" {
+			snap.Product = reg.Product.Code
+		} else {
+			snap.Product = reg.Product.Name
+		}
 	}
 
 	failed := 0
@@ -581,15 +816,25 @@ func runInitWithHub(cfg wsConfig, root string, hooksFlag bool) error {
 		}
 		upsertSnapshotProject(&snap, resolved)
 		baseDesc := ""
-		if resolved.Base != nil && resolved.Base.Branch != "" {
-			baseDesc = "，基线 " + resolved.Base.Branch
+		if resolved.Mainline != "" {
+			baseDesc = "，主线 " + formatMainline(reg, resolved.Mainline)
 		}
-		report = append(report, fmt.Sprintf("ok    %s: 工程仓库就绪（%d 个%s）", resolved.Code, len(resolved.Repos), baseDesc))
+		verDesc := ""
+		if resolved.Version != "" {
+			verDesc = "，版本 " + resolved.Version
+		}
+		report = append(report, fmt.Sprintf("ok    %s: 工程组件就绪（%d 个%s%s）", resolved.Code, len(resolved.Repos), verDesc, baseDesc))
 	}
 
 	ensureGitignore(filepath.Join(hubDir, ".gitignore"), ignores...)
+	if err := updateAiConfigRepos(hubAi, snap.Projects); err != nil {
+		return fmt.Errorf("写入知识库 .ai/config.json 仓库列表失败: %w", err)
+	}
 	if b, err := json.MarshalIndent(snap, "", "  "); err == nil {
 		os.WriteFile(snapPath, append(b, '\n'), 0o644)
+	}
+	if err := runSync(hubDir); err != nil {
+		return err
 	}
 	printReport(report)
 	for _, r := range report {

@@ -1,26 +1,21 @@
 #!/bin/sh
-# 团队共享 commit-msg：校验 Conventional Commits 格式（见 .ai/rules/git-commit.md）。
+# Git 钩子分发器：执行团队自有的 commit-msg 脚本（.ai/hooks、.ai-local/hooks），不内置任何校验规范。
 # 由 AI-WORKSPACE 安装，来源 hooks/commit-msg；修改请回模板仓库改。
 set -eu
 
-MSG_FILE="$1"
-SUBJECT=$(head -n 1 "$MSG_FILE")
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 
-# 允许 merge/revert/fixup 自动提交
-case "$SUBJECT" in
-  Merge\ *|Revert\ *|fixup!\ *|squash!\ *) exit 0 ;;
-esac
+run_team_hooks() {
+  hook_name=$1
+  shift
+  for base in "$REPO_ROOT" "$REPO_ROOT/.."; do
+    for layer in .ai .ai-local; do
+      script="$base/$layer/hooks/$hook_name"
+      if [ -f "$script" ]; then
+        sh "$script" "$@"
+      fi
+    done
+  done
+}
 
-PATTERN='^(feat|fix|refactor|docs|test|chore|perf|build|ci|style|revert)(\([a-zA-Z0-9_/. -]+\))?!?: .{1,72}'
-
-if ! echo "$SUBJECT" | grep -E -q "$PATTERN"; then
-  echo "[commit-msg] 提交信息不符合 Conventional Commits 规范："
-  echo "    $SUBJECT"
-  echo ""
-  echo "  格式: <type>(<scope>): <subject>"
-  echo "  type: feat|fix|refactor|docs|test|chore|perf|build|ci|style|revert"
-  echo "  subject: 祈使句，不超过 72 字符，结尾不加句号"
-  echo "  详见 .ai/rules/git-commit.md"
-  exit 1
-fi
-exit 0
+run_team_hooks commit-msg "$@"

@@ -134,7 +134,7 @@ func interactiveCollect() (wsConfig, error) {
 		return cfg, err
 	}
 	if hubUrl != "" {
-		hubBranch, err := p.ask("  知识库分支", "main")
+		hubBranch, err := p.ask("  知识库分支（留空=远端默认分支）", "")
 		if err != nil {
 			return cfg, err
 		}
@@ -195,7 +195,7 @@ func interactiveCollect() (wsConfig, error) {
 			if err != nil {
 				return cfg, err
 			}
-			rBranch, err := p.ask("  分支", "main")
+			rBranch, err := p.ask("  分支（留空=远端默认分支）", "")
 			if err != nil {
 				return cfg, err
 			}
@@ -234,7 +234,7 @@ func interactiveCollect() (wsConfig, error) {
 	if err != nil {
 		return cfg, err
 	}
-	hooksAns, err := p.ask("安装团队 Git 钩子（密钥扫描 + 提交信息校验）？(Y/n)", "y")
+	hooksAns, err := p.ask("安装 Git 钩子分发器（调用 .ai/hooks/ 中团队自写脚本，不内置校验规则）？(Y/n)", "y")
 	if err != nil {
 		return cfg, err
 	}

@@ -43,20 +43,80 @@ func repoBranchOf(p wsProject, repo wsRepo) string {
 	if repo.Branch != "" {
 		return repo.Branch
 	}
-	if p.Project != "" {
-		return "proj/" + p.Project
-	}
-	if p.Code != "" {
-		return "proj/" + p.Code
-	}
-	return ""
+	return p.Branch
 }
 
-func baseBranchOf(p wsProject) string {
-	if p.Base != nil {
-		return p.Base.Branch
+// effectiveBaseBranch 解析组件有效的产品基线分支：
+// components[].baseline.branch > mainline(baseline.line 或 project.mainline).branch
+func effectiveBaseBranch(reg *registry, p wsProject, r wsRepo) (string, string) {
+	if r.Baseline != nil && r.Baseline.Branch != "" {
+		return r.Baseline.Branch, ""
 	}
-	return ""
+	line := p.Mainline
+	if r.Baseline != nil && r.Baseline.Line != "" {
+		line = r.Baseline.Line
+	}
+	if line == "" {
+		return "", "registry 未定义主线或 baseline 分支"
+	}
+	if reg == nil {
+		return "", "缺少 registry.json，无法解析主线分支"
+	}
+	ml := reg.mainlineByLine(line)
+	if ml == nil {
+		return "", fmt.Sprintf("registry 未定义主线 %q", line)
+	}
+	if ml.Branch == "" {
+		return "", fmt.Sprintf("主线 %q 缺少 branch", line)
+	}
+	return ml.Branch, ""
+}
+
+// formatMainline 格式化主线版本线（line(version@branch)）
+func formatMainline(reg *registry, line string) string {
+	if line == "" {
+		return "-"
+	}
+	ml := reg.mainlineByLine(line)
+	if ml == nil {
+		return line
+	}
+	var parts []string
+	if ml.Version != "" && ml.Version != line {
+		parts = append(parts, ml.Version)
+	}
+	if ml.Branch != "" {
+		parts = append(parts, ml.Branch)
+	}
+	if len(parts) > 0 {
+		return line + "(" + strings.Join(parts, "@") + ")"
+	}
+	return line
+}
+
+// formatRepoBaseline 格式化组件基线（branch(version)@commit），无则返回空串
+func formatRepoBaseline(reg *registry, p wsProject, r wsRepo) string {
+	branch, _ := effectiveBaseBranch(reg, p, r)
+	version, commit := "", ""
+	if r.Baseline != nil {
+		version, commit = r.Baseline.Version, r.Baseline.Commit
+	}
+	head := branch
+	if version != "" {
+		if head != "" {
+			head += "(" + version + ")"
+		} else {
+			head = version
+		}
+	}
+	switch {
+	case head != "" && commit != "":
+		return head + "@" + commit
+	case head != "":
+		return head
+	default:
+		return commit
+	}
 }
 
 type branchRow struct {
@@ -70,11 +130,12 @@ type branchRow struct {
 	problem string
 }
 
-// refreshFromRegistry 用 hub 根最新的 registry.json 刷新基线/分支（hub pull 后无需重跑 init）
-func refreshFromRegistry(dir string, snap *wsSnapshot) {
+// refreshFromRegistry 用 hub 根最新的 registry.json 刷新版本/基线/分支（hub pull 后无需重跑 init），
+// 返回加载的注册表供解析主线分支。
+func refreshFromRegistry(dir string, snap *wsSnapshot) *registry {
 	reg, err := loadRegistry(dir)
 	if err != nil || reg == nil {
-		return
+		return nil
 	}
 	for i := range snap.Projects {
 		p := &snap.Projects[i]
@@ -82,27 +143,35 @@ func refreshFromRegistry(dir string, snap *wsSnapshot) {
 		if key == "" {
 			key = p.Code
 		}
-		for _, rp := range reg.Projects {
-			if rp.Code != key && rp.Project != key {
-				continue
+		rp := reg.findProject(key)
+		if rp == nil && p.Code != "" {
+			rp = reg.findProject(p.Code)
+		}
+		if rp == nil {
+			continue
+		}
+		p.Version = rp.Version
+		p.Mainline = rp.Mainline
+		p.Branch = rp.Branch
+		if len(rp.Components) > 0 {
+			byName := map[string]wsRepo{}
+			for _, r := range rp.Components {
+				byName[r.Name] = r
 			}
-			if rp.Base != nil {
-				p.Base = rp.Base
-			}
-			if len(rp.Repos) > 0 {
-				byName := map[string]wsRepo{}
-				for _, r := range rp.Repos {
-					byName[r.Name] = r
-				}
-				for j := range p.Repos {
-					if nr, ok := byName[p.Repos[j].Name]; ok && nr.Branch != "" {
+			for j := range p.Repos {
+				if nr, ok := byName[p.Repos[j].Name]; ok {
+					if nr.Branch != "" {
 						p.Repos[j].Branch = nr.Branch
+					} else {
+						p.Repos[j].Branch = p.Branch
 					}
+					p.Repos[j].Version = nr.Version
+					p.Repos[j].Baseline = nr.Baseline
 				}
 			}
-			break
 		}
 	}
+	return reg
 }
 
 func collectBranchRows(dir string, fetch bool) ([]branchRow, error) {
@@ -116,13 +185,18 @@ func collectBranchRows(dir string, fetch bool) ([]branchRow, error) {
 	if len(snap.Projects) == 0 {
 		return nil, fmt.Errorf("workspace.json 中没有注册表项目信息（branch 命令用于 hub 工作区）")
 	}
-	refreshFromRegistry(dir, snap)
+	reg := refreshFromRegistry(dir, snap)
 	var rows []branchRow
 	for _, p := range snap.Projects {
-		baseBranch := baseBranchOf(p)
 		for _, repo := range p.Repos {
+			baseBranch, baseProblem := effectiveBaseBranch(reg, p, repo)
 			row := branchRow{project: p.Code, repo: repo.Name, dir: filepath.Join(dir, repo.Name)}
 			row.target = repoBranchOf(p, repo)
+			if row.target == "" {
+				row.problem = "registry 未定义项目分支（projects[].branch / components[].branch）"
+				rows = append(rows, row)
+				continue
+			}
 			if !fileExists(row.dir) {
 				row.problem = "未克隆"
 				rows = append(rows, row)
@@ -141,7 +215,10 @@ func collectBranchRows(dir string, fetch bool) ([]branchRow, error) {
 			}
 			row.current = cur
 			if baseBranch == "" {
-				row.problem = "registry 未定义 base 分支"
+				if baseProblem == "" {
+					baseProblem = "registry 未定义有效基线分支"
+				}
+				row.problem = baseProblem
 				rows = append(rows, row)
 				continue
 			}
@@ -225,9 +302,6 @@ func runBranchSync(dir string, apply bool) error {
 		}
 		lagging++
 		target := r.target
-		if target == "" {
-			target = r.current
-		}
 		fmt.Printf("\n%s：落后 %d 个提交（基准 %s）\n", name, r.behind, r.baseRef)
 		fmt.Printf("  步骤: cd %s && git fetch origin && git checkout %s && git merge --no-edit %s\n", r.dir, target, r.baseRef)
 		if !apply {
@@ -254,8 +328,9 @@ func runBranchSync(dir string, apply bool) error {
 			}
 		}
 		if !failed {
-			sha, _ := gitRaw(r.dir, "rev-parse", "--short", "HEAD")
-			fmt.Printf("  已合并到 %s（HEAD=%s）。建议将 registry.json 中该工程的 base.commit 更新为 %s 并提 PR。\n", target, sha, sha)
+			baseSha, _ := gitRaw(r.dir, "rev-parse", "--short", r.baseRef)
+			headSha, _ := gitRaw(r.dir, "rev-parse", "--short", "HEAD")
+			fmt.Printf("  已合并到 %s（HEAD=%s，产品基线 %s=%s）。请将 registry.json 中工程 %q 的 components[%q].baseline.commit 更新为 %s（主线版本有变化时同步更新 baseline.version）并提 PR。\n", target, headSha, r.baseRef, baseSha, r.project, r.repo, baseSha)
 		}
 	}
 	if lagging == 0 {

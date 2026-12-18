@@ -27,17 +27,8 @@ func findSnapProject(snap *wsSnapshot, code string) int {
 	return -1
 }
 
-func findRegistryProject(reg *registry, code string) *wsProject {
-	if reg == nil {
-		return nil
-	}
-	for i := range reg.Projects {
-		rp := &reg.Projects[i]
-		if rp.Code == code || rp.Project == code {
-			return rp
-		}
-	}
-	return nil
+func findRegistryProject(reg *registry, code string) *regProject {
+	return reg.findProject(code)
 }
 
 func workspaceUsesHooks(snap *wsSnapshot, dir string) bool {
@@ -66,31 +57,33 @@ func runProjectList(dir string) error {
 		}
 		return err
 	}
+	reg := refreshFromRegistry(abs, snap)
 	fmt.Printf("[aiw project list] 工作区: %s（产品: %s，工程 %d 个）\n", abs, snap.Product, len(snap.Projects))
 	for _, p := range snap.Projects {
-		base := "-"
-		if p.Base != nil && p.Base.Branch != "" {
-			base = p.Base.Branch
-			if p.Base.Version != "" {
-				base = p.Base.Version + "@" + base
-			}
-			if p.Base.Commit != "" {
-				base += "@" + p.Base.Commit
-			}
-		}
 		var repos []string
 		for _, r := range p.Repos {
+			name := r.Name
+			if r.Version != "" {
+				name += "@" + r.Version
+			}
 			st := "已克隆"
 			if !fileExists(filepath.Join(abs, r.Name, ".git")) {
 				st = "未克隆"
 			}
-			repos = append(repos, r.Name+"("+st+")")
+			if base := formatRepoBaseline(reg, p, r); base != "" {
+				st += "，基线 " + base
+			}
+			repos = append(repos, name+"("+st+")")
 		}
 		group := p.Group
 		if group == "" {
 			group = "-"
 		}
-		fmt.Printf("  %-12s %-16s 组:%-12s 基线:%-20s 仓库: %s\n", p.Code, p.Name, group, base, strings.Join(repos, ", "))
+		ver := p.Version
+		if ver == "" {
+			ver = "-"
+		}
+		fmt.Printf("  %-12s %-16s 组:%-12s 版本:%-10s 主线:%-24s 组件: %s\n", p.Code, p.Name, group, ver, formatMainline(reg, p.Mainline), strings.Join(repos, ", "))
 	}
 	return nil
 }
@@ -108,7 +101,11 @@ func loadWorkspaceForAdd(abs string) (*wsSnapshot, error) {
 	if fileExists(filepath.Join(abs, "registry.json")) {
 		s := &wsSnapshot{GeneratedBy: "AI-WORKSPACE aiw project"}
 		if reg, e := loadRegistry(abs); e == nil && reg != nil {
-			s.Product = reg.Product
+			if reg.Product.Code != "" {
+				s.Product = reg.Product.Code
+			} else {
+				s.Product = reg.Product.Name
+			}
 		}
 		if fileExists(filepath.Join(abs, ".git")) {
 			url, _ := gitRaw(abs, "remote", "get-url", "origin")
@@ -204,11 +201,19 @@ func runProjectAdd(code, dir string, hooksFlag bool) error {
 		ignores = append(ignores, r.Name)
 	}
 	ensureGitignore(filepath.Join(abs, ".gitignore"), ignores...)
+	if err := updateAiConfigRepos(filepath.Join(abs, ".ai"), snap.Projects); err != nil {
+		return fmt.Errorf("更新 .ai/config.json 仓库列表失败: %w", err)
+	}
 	if err := saveSnapshot(abs, snap); err != nil {
 		return err
 	}
 	if printReport(report) > 0 {
 		return fmt.Errorf("有失败项，修复后重跑同一命令即可续做（幂等）")
+	}
+	if fileExists(filepath.Join(abs, ".ai", "config.json")) {
+		if err := runSync(abs); err != nil {
+			return err
+		}
 	}
 	fmt.Printf("[aiw project add] 完成：%s 已写入工作区快照（%d 个仓库）。\n", resolved.Code, len(resolved.Repos))
 	return nil
@@ -242,6 +247,9 @@ func runProjectRemove(code, dir string, deleteDirs bool) error {
 	if err := saveSnapshot(abs, snap); err != nil {
 		return err
 	}
+	if err := updateAiConfigRepos(filepath.Join(abs, ".ai"), snap.Projects); err != nil {
+		return fmt.Errorf("更新 .ai/config.json 仓库列表失败: %w", err)
+	}
 	removeGitignoreLines(filepath.Join(abs, ".gitignore"), names...)
 	kept := 0
 	for _, r := range p.Repos {
@@ -263,7 +271,24 @@ func runProjectRemove(code, dir string, deleteDirs bool) error {
 		fmt.Printf("  克隆目录仍保留在磁盘（共 %d 个）；如需同时删除加 --delete-dirs。\n", kept)
 	}
 	fmt.Println("  提示: registry.json 属于产品组知识库，如永久下架该工程请在 registry.json 删除对应条目并提 PR。")
+	if fileExists(filepath.Join(abs, ".ai", "config.json")) {
+		if err := runSync(abs); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// isReleasePackageDir 判断目录是否像 aiw 发布包解压目录/示例配置目录（不是工作区）
+func isReleasePackageDir(dir string) bool {
+	return fileExists(filepath.Join(dir, "registry.example.json")) || fileExists(filepath.Join(dir, "workspace.hub.example.json"))
+}
+
+func hubWorkspaceHint() string {
+	return "  registry.json 属于产品组知识库仓库（hub），不会随 aiw 发布包生成：\n" +
+		"  - 已有 hub 仓库：克隆后在 hub 根目录重跑本命令，或 aiw project add <工程编码> <hub目录>\n" +
+		"  - 还没有 hub 仓库：按 docs/hub-guide.md 创建，把 registry.example.json 复制为 registry.json 填写并提交，再用 aiw init 接入\n" +
+		"  - 不需要 hub：用非 hub 的 workspace 配置执行 aiw init（project add/remove 仅用于 hub 工作区）"
 }
 
 // pickHubWorkspaceDir 交互式确定 hub 工作区目录：当前目录符合则回车即用；
@@ -278,6 +303,10 @@ func pickHubWorkspaceDir(p *prompter, marker, cmd string) (string, error) {
 	def := "."
 	if !has(cwd) {
 		fmt.Printf("当前目录 %s 不是 hub 工作区（缺少 %s）。\n", cwd, marker)
+		if marker == "registry.json" && isReleasePackageDir(cwd) {
+			fmt.Println("提示：发布包解压目录只是 aiw 工具目录，不是工作区。")
+			fmt.Println(hubWorkspaceHint())
+		}
 		if entries, e := os.ReadDir(cwd); e == nil {
 			for _, ent := range entries {
 				if ent.IsDir() && !strings.HasPrefix(ent.Name(), ".") && has(filepath.Join(cwd, ent.Name())) {
@@ -304,7 +333,10 @@ func pickHubWorkspaceDir(p *prompter, marker, cmd string) (string, error) {
 			return "", err
 		}
 		if ans == "" {
-			return "", fmt.Errorf("未找到 hub 工作区（%s 缺少 %s）。\n  若已有 hub 工作区：进入该目录后重跑本命令，或 aiw project %s <工作区目录>\n  若还没有：请先执行 aiw init 初始化 hub 工作区（发布包解压目录本身不是工作区，见 docs/hub-guide.md）", cwd, marker, cmd)
+			if marker == "registry.json" {
+				return "", fmt.Errorf("未找到 hub 工作区（%s 缺少 %s）。\n%s", cwd, marker, hubWorkspaceHint())
+			}
+			return "", fmt.Errorf("未找到工作区（%s 缺少 %s）。\n  发布包解压目录本身不是工作区；请进入已初始化的 hub 工作区重跑，或先执行 aiw init", cwd, marker)
 		}
 		pick := ans
 		if n, e := strconv.Atoi(ans); e == nil && n >= 1 && n <= len(cands) {
@@ -316,6 +348,15 @@ func pickHubWorkspaceDir(p *prompter, marker, cmd string) (string, error) {
 		}
 		if err == nil {
 			fmt.Printf("  无效：%s 缺少 %s，请重试。\n", abs, marker)
+			if marker == "registry.json" && isReleasePackageDir(abs) {
+				fmt.Println("  提示：这是发布包解压目录，不是 hub 工作区；registry.json 需在产品组知识库仓库（hub）中创建/填写并克隆后使用，留空可中止。")
+			} else if marker == "registry.json" {
+				if st, e := os.Stat(abs); e == nil && st.IsDir() {
+					fmt.Printf("  提示：%s 不是 hub 工作区（缺少 registry.json）。\n", abs)
+					fmt.Println("  - 要把它当 hub 工作区：在该目录执行 aiw install . --hooks --project-name <产品名>，再把 registry.example.json 复制为 registry.json 按实际填写")
+					fmt.Println("  - 不需要 hub：留空中止，改用 aiw init（hub 地址直接回车）配置普通工作区")
+				}
+			}
 		}
 	}
 }

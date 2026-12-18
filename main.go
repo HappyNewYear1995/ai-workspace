@@ -6,18 +6,20 @@ import (
 	"strings"
 )
 
-const version = "1.1.0"
+const version = "1.2.0"
 
 const usage = `aiw — AI-WORKSPACE 团队 AI 编码工作区 CLI（零运行时依赖）
 
 用法:
   aiw init [config.json] [--root <目录>] [--hooks]
-      初始化工程工作区：建目录 → 克隆仓库 → 安装 .ai/ 规范 → 生成适配层 → 装钩子。
+      初始化工程工作区：建目录 → 克隆仓库 → 安装 .ai/ 结构骨架 → 生成适配层 → 装钩子。
       不带 config.json 时进入交互式问答（工程编码/名称/仓库/hub/AI 工具/首选模型）。
       配置含 hub 时：工作区根 = 产品组知识库仓库克隆（含 registry.json 与产品层 .ai/），
       工程可按 registry 的 project 编码解析仓库与分支。
   aiw install <dir> [--update] [--hooks] [--project-name <name>]
-      把规范内核装入已有项目；--update 升级（保留 memory 与 config.json）。
+      把 .ai/ 结构骨架装入已有项目（aiw 不内置规范）；--update 升级：只覆盖 aiw
+      管理的结构模板文件，旧版内置规范转为项目自有保留，团队规则/角色/技能/命令、
+      memory 与 config.json 保留。
       省略 <dir> 默认当前目录；也可直接用 aiw --update --hooks（等价于 aiw install . --update --hooks）。
   aiw sync [dir]
       从 .ai/ 重新生成适配层文件（默认当前目录）。
@@ -28,7 +30,7 @@ const usage = `aiw — AI-WORKSPACE 团队 AI 编码工作区 CLI（零运行时
   aiw branch sync [dir] [--apply]
       输出/执行产品基线下发合并步骤（fetch → checkout 项目分支 → merge）。
   aiw project list [dir]
-      列出工作区快照中的工程（基线、仓库克隆状态）。
+      列出工作区快照中的工程（项目/主线/组件版本、基线、仓库克隆状态）。
   aiw project add [<project-code>|<dir>] [dir] [--hooks]
       init 后新增工程：按 hub registry.json 解析并克隆仓库、写指针、装钩子、更新快照；
       也对已有工程做对账（补克隆缺失仓库、清理 registry 已移除仓库的条目）。
