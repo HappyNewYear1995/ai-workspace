@@ -1,0 +1,5 @@
+# 内网镜像仓库配置示例：复制为同目录 mirror.conf（已被 .gitignore 忽略，不入库）后填写：
+#   cp mirror.conf.example mirror.conf
+# mirror.sh 读取 INTRANET_REMOTE 作为内网仓库地址；命令行参数 > 环境变量 INTRANET_REMOTE > mirror.conf。
+# 测试时可把地址改为本机能访问的 Gitea 仓库地址，验证整条镜像链路。
+INTRANET_REMOTE=http://<内网Git地址>/<产品组>/<仓库>

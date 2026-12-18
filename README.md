@@ -21,7 +21,8 @@ AI-WORKSPACE/
 ├── embed.go / util.go         # 内嵌资源与工具函数
 ├── build.sh                   # 多平台构建脚本 → dist/
 ├── package.sh                 # 打包发布制品 → release/（Windows 主机执行）
-├── mirror.sh                  # 同步全部分支与标签到内网镜像仓库（双仓库）
+├── mirror.sh                  # 同步全部分支与标签到内网镜像仓库（读取 mirror.conf）
+├── mirror.conf.example        # 内网镜像仓库配置模板（复制为 mirror.conf；不入库）
 ├── dist/                      # 构建产物（分发给团队）
 │   ├── aiw.exe                # Windows
 │   ├── aiw-linux              # Linux
@@ -132,10 +133,17 @@ aiw sync
 
 本仓库**不依赖任何外网资源**：aiw 是零运行时依赖的单二进制，Go 模块无第三方依赖（离线可 `bash build.sh` 重构建），`dist/` 与 `release/` 制品已随仓库提交；aiw 运行期只访问你在 `workspace.json` 与 `registry.json` 中填写的 git 地址，内网把产品组知识库与代码仓库地址填成内网 Git 服务即可。
 
-源码可同时对应外网与内网两个仓库（外网 GitHub `origin` + 内网 Git 服务 `intranet`）：
+源码可同时对应外网与内网两个仓库（外网 GitHub `origin` + 内网 Git 服务 `intranet`）。内网仓库地址放在本地配置文件 `mirror.conf`（**不入库**，避免内网地址进入仓库；模板见 `mirror.conf.example`）：
 
 ```bash
-# 一次性推送同步到内网镜像（自动添加/更新名为 intranet 的 remote，推全部分支与标签）
+# 首次：复制模板并填写内网仓库地址
+cp mirror.conf.example mirror.conf
+# 编辑 mirror.conf:  INTRANET_REMOTE=http://<内网Git地址>/<组>/<仓库>
+
+# 同步到 mirror.conf 配置的内网仓库（自动添加/更新名为 intranet 的 remote，推全部分支与标签）
+bash mirror.sh
+
+# 也可临时覆盖配置（优先级：命令行参数 > 环境变量 INTRANET_REMOTE > mirror.conf）
 bash mirror.sh <内网仓库地址>
 
 # 之后日常双推二选一：
@@ -145,7 +153,7 @@ git push intranet --all && git push intranet --tags   # 单独推内网
 # git remote set-url --add --push origin <内网仓库地址>
 ```
 
-内网成员：`git clone <内网仓库地址>` 后直接使用 `release/` 下对应平台 zip（或 `dist/` 二进制），无需访问外网；内网仓库更新即从 `origin` 拉取后重跑 `bash mirror.sh <内网仓库地址>`（或直接 `git push intranet`）。若内网仓库有单体大小限制，可只同步源码并内网自建 `bash build.sh`。
+内网成员：`git clone <内网仓库地址>` 后直接使用 `release/` 下对应平台 zip（或 `dist/` 二进制），无需访问外网；内网仓库更新即从 `origin` 拉取后重跑 `bash mirror.sh`（或直接 `git push intranet`）。若内网仓库有单体大小限制，可只同步源码并内网自建 `bash build.sh`。测试时可把 `mirror.conf` 改为本机能访问的 Gitea 仓库地址，验证整条镜像链路。
 
 ## 适配层
 
