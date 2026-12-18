@@ -37,17 +37,53 @@
    git push origin main
    git push origin v1.0.0
    ```
-5. **创建 GitHub Release**（附四平台发布包资产，说明含变更摘要、下载/升级方式）：
+5. **创建 GitHub Release**（附四平台发布包资产；**必须**先按"Release 说明（每次必填）"准备非空发布说明并通过 `--notes-file` 传入）：
    ```bash
    gh release create v1.0.0 release/aiw-1.0.0-*.zip --title "v1.0.0" --notes-file <发布说明.md>
    ```
-6. **验收**：`gh release view v1.0.0` 核对 tag 指向提交、Release 标题与 4 个 zip 资产齐全可下载；
+6. **验收**：`gh release view v1.0.0` 核对 tag 指向提交、Release 标题、4 个 zip 资产齐全可下载，且 Release 说明非空、包含变更摘要与下载/升级方式（可用 `gh release view v1.0.0 --json body --jq '.body | length'` 确认非 0）；
 7. **通知升级**：提醒成员用新版二进制执行 `aiw install <工作区或仓库> --update --hooks` 升级内核。
+
+## Release 说明（每次必填）
+
+每次创建 GitHub Release（含补丁版本与预发布版本）都必须通过 `--notes-file` 附带非空 Release 说明，禁止空描述、只写版本号或使用默认占位文案。说明面向使用者，至少包含：
+
+1. **变更摘要**：新增（feat）/ 修复（fix）/ 破坏性变更（无则明确写"无"）；
+2. **下载资产**：本次上传的四个平台包列表；
+3. **升级方式**：已有工作区/项目的升级命令（如 `aiw install <工作区或仓库> --update --hooks`）与注意事项；
+4. **破坏性变更与迁移提示**：影响范围及处理步骤（无则写"无"）。
+
+推荐模板：
+
+```markdown
+# vX.Y.Z
+
+<一句话版本定位>
+
+## 变更摘要
+- feat: ...
+- fix: ...
+
+## 下载
+| 平台 | 资产 |
+|---|---|
+| Windows | aiw-X.Y.Z-windows-amd64.zip |
+| Linux | aiw-X.Y.Z-linux-amd64.zip |
+| macOS Apple Silicon | aiw-X.Y.Z-darwin-arm64.zip |
+| macOS Intel | aiw-X.Y.Z-darwin-amd64.zip |
+
+## 升级方式
+已有工作区/项目：`aiw install <工作区或仓库> --update --hooks`
+
+## 破坏性变更 / 迁移
+- 无
+```
 
 ## 硬性约束（AI 助手约定）
 
 - 发布前必须向用户展示：版本号、变更摘要、构建/校验结果、待上传资产清单，获得明确确认后才执行 push / tag / Release；
 - 未经用户要求不得发版、打 tag 或创建 Release；不得跳过脚本校验直接手工打包；
 - 推送、打 tag 或创建 Release 失败时保留现状并报告原因，禁止强推或移动已有 tag；
+- 每次创建 GitHub Release 必须附带非空 Release 说明，禁止空描述或仅标题发布；说明至少覆盖变更摘要、下载资产、升级方式与迁移提示；
 - 发布说明与资产中不得出现密钥、令牌、内网地址；上传资产只取 `release/` 下的发布包；
 - 执行 `/release` 时按 `.ai/skills/release-check/SKILL.md` 与本规范逐项检查。
