@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const version = "1.1.0"
+const version = "1.0.0"
 
 const usage = `aiw — AI-WORKSPACE 团队 AI 编码工作区 CLI（零运行时依赖）
 

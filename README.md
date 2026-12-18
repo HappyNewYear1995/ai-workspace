@@ -44,7 +44,7 @@ AI-WORKSPACE/
     └── .ai/                   # ★ 工具无关内核（已内嵌进二进制）
         ├── AGENTS.md          # 主入口指令，所有 AI 工具首先阅读
         ├── config.json        # 适配开关与项目元信息
-        ├── rules/             # 编码 / Git / 评审 / 架构 / 安全红线 五份规范
+        ├── rules/             # 编码 / Git / 评审 / 架构 / 安全 / 发布 六份规范
         ├── agents/            # 代码审查员 / 测试工程师 / 重构工程师
         ├── skills/            # 构建验证 / 发布检查 / Bug 排查 / aiw 运维（aiw-ops）
         ├── commands/          # /review /release /triage /remember /aiw /update
@@ -59,7 +59,8 @@ AI-WORKSPACE/
 
 维护者（需要 Go 1.26+）：
 - `bash build.sh` 构建四平台二进制到 `dist/`；
-- `bash package.sh` 构建并打包发布制品到 `release/`（Windows 主机执行，打包用 PowerShell Compress-Archive）。
+- `bash package.sh` 构建并打包发布制品到 `release/`（Windows 主机执行，打包用 PowerShell Compress-Archive）；
+- 发布按 [.ai/rules/release.md](template/.ai/rules/release.md) 执行：改 `main.go` 的 `const version` → `bash package.sh` 自动打包并校验 → 提交 `dist/` 与 `release/` → 打 `vX.Y.Z` tag → `gh release create vX.Y.Z release/aiw-X.Y.Z-*.zip` 发布 GitHub Release。
 
 制品不含 Go 源码——`template/.ai` 规范内核与 `hooks/` 钩子已经 `go:embed` 打进二进制，解压出的单个文件即可完成全部安装/同步/初始化功能。
 

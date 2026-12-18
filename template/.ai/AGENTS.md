@@ -12,6 +12,7 @@
    - 写代码 → `.ai/rules/coding.md` + `.ai/rules/architecture.md`
    - 提交/分支操作 → `.ai/rules/git-commit.md`
    - 评审代码 → `.ai/rules/code-review.md`
+   - 发版/打包 → `.ai/rules/release.md`
    - 涉及依赖、鉴权、外部输入 → `.ai/rules/security.md`（红线，任何时候都生效）
 4. 检索 `.ai/memory/MEMORY.md` 索引，读取与当前任务相关的决策记录和经验教训；
    若工作区存在 `.ai-local/`（项目层本地补充，不入库），同样读取其 `memory/MEMORY.md` 与自有规范；

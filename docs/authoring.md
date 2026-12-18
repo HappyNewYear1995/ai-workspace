@@ -67,3 +67,5 @@ rm -rf /tmp/aiw-check
 ```
 
 确认：构建无报错、安装/升级/二次同步输出一致（幂等）。改动 `initws.go`/`interactive.go` 时另测：配置文件驱动与管道交互（`printf '...\n' | aiw init`）两条路径。
+
+发版与自动打包按 [`.ai/rules/release.md`](../template/.ai/rules/release.md) 执行：修改 `main.go` 的 `const version`（唯一事实源）→ `bash package.sh` 重打包并完成校验 → 提交 `dist/` 与 `release/` → 打附注 tag `vX.Y.Z` → `gh release create vX.Y.Z release/aiw-X.Y.Z-*.zip` 上传四平台发布包。
