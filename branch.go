@@ -60,14 +60,14 @@ func baseBranchOf(p wsProject) string {
 }
 
 type branchRow struct {
-	project  string
-	repo     string
-	dir      string
-	current  string
-	baseRef  string
-	target   string
-	behind   int
-	problem  string
+	project string
+	repo    string
+	dir     string
+	current string
+	baseRef string
+	target  string
+	behind  int
+	problem string
 }
 
 // refreshFromRegistry 用 hub 根最新的 registry.json 刷新基线/分支（hub pull 后无需重跑 init）

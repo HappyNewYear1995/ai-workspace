@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -265,11 +266,65 @@ func runProjectRemove(code, dir string, deleteDirs bool) error {
 	return nil
 }
 
+// pickHubWorkspaceDir 交互式确定 hub 工作区目录：当前目录符合则回车即用；
+// 当前目录不是工作区（如刚解压的发布包目录）时列出子目录候选，并允许输入路径重试/留空中止
+func pickHubWorkspaceDir(p *prompter, marker, cmd string) (string, error) {
+	cwd, err := filepath.Abs(".")
+	if err != nil {
+		return "", err
+	}
+	has := func(dir string) bool { return fileExists(filepath.Join(dir, marker)) }
+	var cands []string
+	def := "."
+	if !has(cwd) {
+		fmt.Printf("当前目录 %s 不是 hub 工作区（缺少 %s）。\n", cwd, marker)
+		if entries, e := os.ReadDir(cwd); e == nil {
+			for _, ent := range entries {
+				if ent.IsDir() && !strings.HasPrefix(ent.Name(), ".") && has(filepath.Join(cwd, ent.Name())) {
+					cands = append(cands, ent.Name())
+				}
+			}
+		}
+		def = ""
+		if len(cands) > 0 {
+			fmt.Println("发现以下子目录可作为 hub 工作区：")
+			for i, c := range cands {
+				fmt.Printf("  %d) %s\n", i+1, c)
+			}
+			def = "1"
+		}
+	}
+	for {
+		q := "hub 工作区目录（含 " + marker + "，回车=当前目录）"
+		if def != "." {
+			q = "hub 工作区目录（含 " + marker + "，序号或路径，留空=中止）"
+		}
+		ans, err := p.ask(q, def)
+		if err != nil {
+			return "", err
+		}
+		if ans == "" {
+			return "", fmt.Errorf("未找到 hub 工作区（%s 缺少 %s）。\n  若已有 hub 工作区：进入该目录后重跑本命令，或 aiw project %s <工作区目录>\n  若还没有：请先执行 aiw init 初始化 hub 工作区（发布包解压目录本身不是工作区，见 docs/hub-guide.md）", cwd, marker, cmd)
+		}
+		pick := ans
+		if n, e := strconv.Atoi(ans); e == nil && n >= 1 && n <= len(cands) {
+			pick = cands[n-1]
+		}
+		abs, err := filepath.Abs(pick)
+		if err == nil && has(abs) {
+			return abs, nil
+		}
+		if err == nil {
+			fmt.Printf("  无效：%s 缺少 %s，请重试。\n", abs, marker)
+		}
+	}
+}
+
 // interactiveProjectAdd 交互式新增工程：选定工作区目录（默认当前目录）与 registry 中的工程编码
 func interactiveProjectAdd(dir string) error {
 	p := &prompter{sc: bufio.NewScanner(os.Stdin)}
 	if dir == "" {
-		d, err := p.ask("hub 工作区目录（含 workspace.json 或 registry.json，回车=当前目录）", ".")
+		d, err := pickHubWorkspaceDir(p, "registry.json", "add")
 		if err != nil {
 			return err
 		}
@@ -311,7 +366,7 @@ func interactiveProjectAdd(dir string) error {
 func interactiveProjectRemove(dir string) error {
 	p := &prompter{sc: bufio.NewScanner(os.Stdin)}
 	if dir == "" {
-		d, err := p.ask("hub 工作区目录（含 workspace.json，回车=当前目录）", ".")
+		d, err := pickHubWorkspaceDir(p, "workspace.json", "remove")
 		if err != nil {
 			return err
 		}

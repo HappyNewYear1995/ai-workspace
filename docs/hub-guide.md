@@ -149,6 +149,8 @@ aiw init workspace.json --hooks
 | `aiw sync [dir]` | 改 `.ai/` 或拉取 hub 后重新生成适配层 |
 | `aiw install <repo> --update --hooks` | 平台内核升级（hub 仓库也用它升级产品层 `.ai/` 的基线规范，保留 memory 与 config） |
 
+> 交互式 `project add` / `project remove` 若发现当前目录不是 hub 工作区（如直接解压的发布包目录、普通工程目录），会自动列出子目录中可用的 hub 工作区，也可直接输入工作区路径（留空中止）；还没有工作区时请先按第四节 `aiw init` 初始化。
+
 ## 八、权限与治理建议
 
 - **hub 仓库**：产品组负责人 + 各交付组代表有合并权（Code Owners），产品规范/注册表变更必须 PR 评审；保护 `main`（产品分支名可按团队，如 `release/x`），禁止直接推送；
