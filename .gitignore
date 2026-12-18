@@ -4,6 +4,3 @@
 # 本地 IDE 与交互式 init 暂存配置
 .idea/
 workspace.init.json
-
-# 本地内网镜像仓库地址配置（不入库，模板见 mirror.conf.example）
-mirror.conf
