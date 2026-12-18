@@ -150,6 +150,8 @@ aiw init workspace.json --hooks
 | `aiw install <repo> --update --hooks` | 平台内核升级（hub 仓库也用它升级产品层 `.ai/` 的基线规范，保留 memory 与 config） |
 
 > 交互式 `project add` / `project remove` 若发现当前目录不是 hub 工作区（如直接解压的发布包目录、普通工程目录），会自动列出子目录中可用的 hub 工作区，也可直接输入工作区路径（留空中止）；还没有工作区时请先按第四节 `aiw init` 初始化。
+>
+> 以上 hub/分支/工程运维操作已内置为 `/aiw` 命令与 `aiw-ops` Skill（`.ai/skills/aiw-ops/SKILL.md`）：可直接让 AI 自动执行（如"拉取产品知识库"、"把 or 工程加进来"、"查看/下发产品基线"）；破坏性操作（`--delete-dirs`、`branch sync --apply`）与远端/提交前 AI 会先确认。
 
 ## 八、权限与治理建议
 

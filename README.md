@@ -46,8 +46,8 @@ AI-WORKSPACE/
         ├── config.json        # 适配开关与项目元信息
         ├── rules/             # 编码 / Git / 评审 / 架构 / 安全红线 五份规范
         ├── agents/            # 代码审查员 / 测试工程师 / 重构工程师
-        ├── skills/            # 构建验证 / 发布检查 / Bug 排查
-        ├── commands/          # /review /release /triage /remember
+        ├── skills/            # 构建验证 / 发布检查 / Bug 排查 / aiw 运维（aiw-ops）
+        ├── commands/          # /review /release /triage /remember /aiw /update
         └── memory/            # MEMORY.md 索引 + decisions/(ADR) + lessons/(踩坑)
 ```
 
@@ -161,6 +161,12 @@ git push intranet --all && git push intranet --tags   # 单独推内网
 另有 Git 钩子（`--hooks` 安装到 `scripts/git-hooks/` 并设置 `core.hooksPath`）与 MCP 配置模板（`mcp/`，手动接入）。
 
 **原则：`.ai/` 是唯一可编辑的事实源，所有生成文件头部带 `GENERATED` 标记，禁止手改；关闭 adapter 后重新 `aiw sync` 会自动清理对应生成物。**
+
+## AI 自动化运维（内置命令）
+
+`.ai/` 内置 `/aiw`、`/update` 斜杠命令与 `aiw-ops` Skill（`.ai/skills/aiw-ops/SKILL.md`），把 aiw 的更新与运维操作交给 AI 自动执行：更新平台内核与适配层、`aiw sync`、`aiw init`、`aiw hub pull`、`aiw branch status|sync`、`aiw project list|add|remove` 等。
+
+用户直接说"更新工作区/更新规范"、"新增 or 工程"、"拉取产品知识库"、"查看/下发产品基线"，或输入 `/update`、`/aiw <操作>` 即可命中：AI 会先识别工作区形态、定位 aiw、执行非交互命令并检查结果，破坏性操作（`--delete-dirs`、`branch sync --apply`）与远端/提交操作前先向用户确认。
 
 ## 共享记忆机制
 

@@ -46,7 +46,9 @@
 
 `.ai/skills/` 下每个目录一个 Skill，含 `SKILL.md`（frontmatter 定义 name/description/触发条件 + 正文流程）。匹配到触发条件时**必须**按 Skill 步骤执行，不要凭默认行为自行发挥。
 
-`.ai/commands/` 是共享斜杠命令（`/review`、`/release`、`/triage`、`/remember`），作为 skill/agent 的入口。用户输入斜杠命令时，读取对应命令文件并按其引用的 skill/agent 执行。
+`.ai/commands/` 是共享斜杠命令（`/review`、`/release`、`/triage`、`/remember`、`/aiw`、`/update`），作为 skill/agent 的入口。用户输入斜杠命令时，读取对应命令文件并按其引用的 skill/agent 执行。
+
+涉及 aiw 自身的操作（更新内核、`aiw sync`、`aiw init`、`aiw hub pull`、`aiw branch status|sync`、`aiw project list|add|remove`）时，按 `.ai/skills/aiw-ops/SKILL.md` 由 AI 自动执行，并在破坏性或远端操作前向用户确认。
 
 ## 记忆管理
 
