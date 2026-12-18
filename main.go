@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const version = "1.0.1"
+const version = "1.1.0"
 
 const usage = `aiw — AI-WORKSPACE 团队 AI 编码工作区 CLI（零运行时依赖）
 
@@ -37,12 +37,16 @@ const usage = `aiw — AI-WORKSPACE 团队 AI 编码工作区 CLI（零运行时
   aiw project remove [<project-code>|<dir>] [dir] [--delete-dirs]
       从工作区移除工程（清理快照与 .gitignore；默认保留克隆目录，--delete-dirs 一并删除）。
       省略工程编码进入交互式：列出当前工程（编码或序号选择）并询问是否删除克隆目录。
+  aiw update [--check] [--force]
+      读取 GitHub Release 最新发布，下载当前平台发布包并校验后替换 aiw 二进制。
+      --check 仅检查最新版本；--force 同版本或本地版本更高时也强制安装最新发布版。
   aiw version
       打印版本。
 
 配置文件示例见仓库 workspace.example.json，产品组注册表见 registry.example.json。`
 
 func main() {
+	cleanupStaleBinary()
 	if len(os.Args) < 2 {
 		fmt.Println(usage)
 		os.Exit(1)
@@ -68,6 +72,8 @@ func main() {
 		err = runBranchCmd(os.Args[2:])
 	case "project":
 		err = runProjectCmd(os.Args[2:])
+	case "update":
+		err = runUpdateCmd(os.Args[2:])
 	case "help", "-h", "--help":
 		fmt.Println(usage)
 	default:

@@ -136,7 +136,7 @@ aiw init workspace.json --hooks
 
 - 知识库变更 → `aiw hub pull` + `aiw sync`（`branch status/sync` 自动读取最新 `registry.json` 基线）；
 - 新增/移除工程 → `aiw project add <code>`（init 后随时按 registry 新增工程；亦用于对账：补克隆缺失仓库、清理 registry 已移除仓库的快照条目）/ `aiw project remove <code> [--delete-dirs]`（清理快照与 `.gitignore`，默认保留克隆目录）/ `aiw project list` 查看现状；也可以用原配置重跑 `aiw init workspace.json`（幂等，仅克隆新仓库并合并快照）；
-- 平台内核升级 → 对 hub 根执行 `aiw install . --update --hooks`（保留 hub 的 memory 与 config）后提交 PR，成员 `aiw hub pull` + `aiw sync` 生效。
+- 平台内核升级 → 先 `aiw update` 自更新二进制，再对 hub 根执行 `aiw install . --update --hooks`（保留 hub 的 memory 与 config）后提交 PR，成员 `aiw hub pull` + `aiw sync` 生效。
 
 | 命令 | 作用 |
 |---|---|
@@ -147,6 +147,7 @@ aiw init workspace.json --hooks
 | `aiw branch status [dir] [--fetch]` | 对比产品基线，列出各仓库落后提交数 |
 | `aiw branch sync [dir] [--apply]` | 输出/执行产品分支向项目分支的下发合并 |
 | `aiw sync [dir]` | 改 `.ai/` 或拉取 hub 后重新生成适配层 |
+| `aiw update [--check] [--force]` | 读取 GitHub Release 最新发布自更新 aiw 二进制 |
 | `aiw install <repo> --update --hooks` | 平台内核升级（hub 仓库也用它升级产品层 `.ai/` 的基线规范，保留 memory 与 config） |
 
 > 交互式 `project add` / `project remove` 若发现当前目录不是 hub 工作区（如直接解压的发布包目录、普通工程目录），会自动列出子目录中可用的 hub 工作区，也可直接输入工作区路径（留空中止）；还没有工作区时请先按第四节 `aiw init` 初始化。

@@ -49,7 +49,7 @@
 
 `.ai/commands/` 是共享斜杠命令（`/review`、`/release`、`/triage`、`/remember`、`/aiw`、`/update`），作为 skill/agent 的入口。用户输入斜杠命令时，读取对应命令文件并按其引用的 skill/agent 执行。
 
-涉及 aiw 自身的操作（更新内核、`aiw sync`、`aiw init`、`aiw hub pull`、`aiw branch status|sync`、`aiw project list|add|remove`）时，按 `.ai/skills/aiw-ops/SKILL.md` 由 AI 自动执行，并在破坏性或远端操作前向用户确认。
+涉及 aiw 自身的操作（读取 GitHub Release 自更新 aiw、更新内核、`aiw sync`、`aiw init`、`aiw hub pull`、`aiw branch status|sync`、`aiw project list|add|remove`）时，按 `.ai/skills/aiw-ops/SKILL.md` 由 AI 自动执行，并在破坏性或远端操作前向用户确认。
 
 ## 记忆管理
 

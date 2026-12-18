@@ -42,7 +42,7 @@
    gh release create v1.0.0 release/aiw-1.0.0-*.zip --title "v1.0.0" --notes-file <发布说明.md>
    ```
 6. **验收**：`gh release view v1.0.0` 核对 tag 指向提交、Release 标题、4 个 zip 资产齐全可下载，且 Release 说明非空、包含变更摘要与下载/升级方式（可用 `gh release view v1.0.0 --json body --jq '.body | length'` 确认非 0）；
-7. **通知升级**：提醒成员用新版二进制执行 `aiw install <工作区或仓库> --update --hooks` 升级内核。
+7. **通知升级**：提醒成员先执行 `aiw update` 自更新二进制（读取 GitHub Release 最新发布），再执行 `aiw install <工作区或仓库> --update --hooks` 升级内核。
 
 ## Release 说明（每次必填）
 
@@ -50,7 +50,7 @@
 
 1. **变更摘要**：新增（feat）/ 修复（fix）/ 破坏性变更（无则明确写"无"）；
 2. **下载资产**：本次上传的四个平台包列表；
-3. **升级方式**：已有工作区/项目的升级命令（如 `aiw install <工作区或仓库> --update --hooks`）与注意事项；
+3. **升级方式**：已有工作区/项目的升级命令（如 `aiw update` 更新二进制，再 `aiw install <工作区或仓库> --update --hooks` 更新内核）与注意事项；
 4. **破坏性变更与迁移提示**：影响范围及处理步骤（无则写"无"）。
 
 推荐模板：
@@ -73,7 +73,8 @@
 | macOS Intel | aiw-X.Y.Z-darwin-amd64.zip |
 
 ## 升级方式
-已有工作区/项目：`aiw install <工作区或仓库> --update --hooks`
+先更新 aiw 二进制：`aiw update`
+再更新工作区内核：`aiw install <工作区或仓库> --update --hooks`
 
 ## 破坏性变更 / 迁移
 - 无

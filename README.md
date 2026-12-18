@@ -13,11 +13,12 @@ AI-WORKSPACE/
 ├── README.md
 ├── LICENSE                    # MIT 开源授权
 ├── go.mod                     # Go 模块（构建 aiw 用）
-├── main.go                    # CLI 入口：init / install / sync / hub / branch / version
+├── main.go                    # CLI 入口：init / install / sync / update / hub / branch / project / version
 ├── initws.go                  # 工作区初始化（配置驱动 + 交互式 + hub/registry 解析）
 ├── branch.go                  # hub 拉取与产品基线分支状态/下发（registry 驱动）
 ├── install.go                 # 安装器（含钩子安装）
 ├── sync.go                    # 适配器：从 .ai/ 生成各工具约定文件
+├── update.go                  # 读取 GitHub Release 自更新 aiw 二进制
 ├── interactive.go             # 交互式问答采集
 ├── embed.go / util.go         # 内嵌资源与工具函数
 ├── build.sh                   # 多平台构建脚本 → dist/
@@ -62,7 +63,7 @@ AI-WORKSPACE/
 - `bash package.sh` 构建并打包发布制品到 `release/`（Windows 主机执行，打包用 PowerShell Compress-Archive）；
 - 发布按 [.ai/rules/release.md](template/.ai/rules/release.md) 执行：改 `main.go` 的 `const version` → `bash package.sh` 自动打包并校验 → 提交 `dist/` 与 `release/` → 打 `vX.Y.Z` tag → `gh release create vX.Y.Z release/aiw-X.Y.Z-*.zip --title "vX.Y.Z" --notes-file <发布说明.md>` 发布 GitHub Release（Release 说明每次必填，模板见规范）。
 
-制品不含 Go 源码——`template/.ai` 规范内核与 `hooks/` 钩子已经 `go:embed` 打进二进制，解压出的单个文件即可完成全部安装/同步/初始化功能。
+制品不含 Go 源码——`template/.ai` 规范内核与 `hooks/` 钩子已经 `go:embed` 打进二进制，解压出的单个文件即可完成全部安装/同步/初始化/自更新功能。
 
 ## 快速开始
 
@@ -129,6 +130,18 @@ aiw install /path/to/your-project --update --hooks   # 升级（保留 memory �
 aiw sync
 ```
 
+### 3. 更新 aiw 与工作区内核
+
+已安装的 aiw 直接读取 GitHub Release 最新发布自更新，无需手工下载发布包：
+
+```bash
+aiw update --check                 # 查看当前版本与最新发布（不下载）
+aiw update                         # 下载当前平台发布包 → 校验 → 替换 aiw 二进制
+aiw install . --update --hooks     # 用新版内核更新工作区（保留 memory 与 config）
+```
+
+网络需能访问 GitHub Release（代理通过 `HTTPS_PROXY`）；`--force` 可强制重装最新发布版。用 `/update` 或让 AI"更新 aiw/更新工作区"时会自动按此流程执行。
+
 ## 适配层
 
 `aiw sync` 根据 `.ai/config.json` 中的开关，从 `.ai/` 内核生成：
@@ -146,9 +159,9 @@ aiw sync
 
 ## AI 自动化运维（内置命令）
 
-`.ai/` 内置 `/aiw`、`/update` 斜杠命令与 `aiw-ops` Skill（`.ai/skills/aiw-ops/SKILL.md`），把 aiw 的更新与运维操作交给 AI 自动执行：更新平台内核与适配层、`aiw sync`、`aiw init`、`aiw hub pull`、`aiw branch status|sync`、`aiw project list|add|remove` 等。
+`.ai/` 内置 `/aiw`、`/update` 斜杠命令与 `aiw-ops` Skill（`.ai/skills/aiw-ops/SKILL.md`），把 aiw 的更新与运维操作交给 AI 自动执行：读取 GitHub Release 自更新 aiw 二进制、更新平台内核与适配层、`aiw sync`、`aiw init`、`aiw hub pull`、`aiw branch status|sync`、`aiw project list|add|remove` 等。
 
-用户直接说"更新工作区/更新规范"、"新增 or 工程"、"拉取产品知识库"、"查看/下发产品基线"，或输入 `/update`、`/aiw <操作>` 即可命中：AI 会先识别工作区形态、定位 aiw、执行非交互命令并检查结果，破坏性操作（`--delete-dirs`、`branch sync --apply`）与远端/提交操作前先向用户确认。
+用户直接说"更新 aiw"、"更新工作区/更新规范"、"新增 or 工程"、"拉取产品知识库"、"查看/下发产品基线"，或输入 `/update`、`/aiw <操作>` 即可命中：AI 会先识别工作区形态、定位 aiw、执行非交互命令并检查结果，破坏性操作（`--delete-dirs`、`branch sync --apply`）与远端/提交操作前先向用户确认。
 
 ## 共享记忆机制
 
@@ -162,7 +175,7 @@ aiw sync
 
 1. **中心化维护**：本仓库由团队专人维护，规范变更走 PR 评审；改内核后跑 `bash build.sh` 更新 `dist/`；
 2. **项目接入**：新工程 `aiw init` 一步到位，存量项目 `aiw install`；成员从 `dist/` 取对应平台二进制，无需安装任何运行时；
-3. **升级**：本仓库更新后，项目中重跑 `aiw install <dir> --update`（只覆盖 rules/agents/skills/commands，保留 memory 与本地 config）；
+3. **升级**：执行 `aiw update` 自更新 aiw 二进制（读取 GitHub Release 最新发布），再 `aiw install <dir> --update --hooks`（只覆盖 rules/agents/skills/commands，保留 memory 与本地 config）；工作区内也可直接让 AI 执行 `/update`；
 4. **经验回流**：项目里的 `memory/lessons/` 定期提 PR 回本仓库 `template/.ai/memory/lessons/`，让全团队受益。
 
 ## 开源授权

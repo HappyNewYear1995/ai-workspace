@@ -4,7 +4,7 @@
 
 ## 〇、获取 aiw 二进制
 
-从本仓库 `dist/` 取对应平台文件（Windows `aiw.exe`、Linux `aiw-linux`、macOS `aiw-darwin` / `aiw-darwin-arm64`），放入 PATH 或项目工具目录。**无任何运行时依赖**，只需本机装有 git（克隆仓库用）。
+从本仓库 `dist/` 或发布包 zip 取对应平台文件（Windows `aiw.exe`、Linux `aiw-linux`、macOS `aiw-darwin` / `aiw-darwin-arm64`），放入 PATH 或项目工具目录。**无任何运行时依赖**，只需本机装有 git（克隆仓库用）。安装后可用 `aiw update` 直接读取 GitHub Release 自更新到最新版。
 
 ## 一、初始化工程工作区（新工程推荐路径）
 
@@ -62,7 +62,7 @@ git commit -m "chore: 接入团队 AI 工作区"
 - **无感生效**：规范与记忆随仓库克隆自动到位，无需本地配置；
 - **斜杠命令**：支持命令的工具中可用 `/review`、`/release`、`/triage`、`/remember`、`/aiw`、`/update`；
 - **口头触发**：对 AI 说"发版检查"、"排查这个 bug"会命中对应 Skill；
-- **AI 自动运维**：更新内核、同步适配层、拉取产品知识库、工程增删、分支基线查看/下发等 aiw 操作已内置为 `aiw-ops` Skill 与 `/aiw`、`/update` 命令，直接说"更新工作区/新增工程/拉取产品知识库/下发产品基线"或输入 `/update`、`/aiw <操作>`，AI 会自动执行并汇报；
+- **AI 自动运维**：更新 aiw 二进制（读取 GitHub Release）、更新内核、同步适配层、拉取产品知识库、工程增删、分支基线查看/下发等 aiw 操作已内置为 `aiw-ops` Skill 与 `/aiw`、`/update` 命令，直接说"更新 aiw/更新工作区/新增工程/拉取产品知识库/下发产品基线"或输入 `/update`、`/aiw <操作>`，AI 会自动执行并汇报；
 - **沉淀经验**：解决完棘手问题后跑一次 `/remember`，让全团队不再踩同一个坑。
 
 ## 四、更新已初始化的工程/工作区
@@ -71,17 +71,19 @@ git commit -m "chore: 接入团队 AI 工作区"
 
 | 要更新什么 | 命令（在对应目录执行） | 说明 |
 |---|---|---|
-| 平台内核（规范/角色/技能/命令模板升级到新 aiw 版本） | `aiw install <工作区根或仓库路径> --update --hooks` | 只覆盖 `AGENTS.md` + `rules/agents/skills/commands`，**保留** `memory/` 与 `config.json`，随后自动 `aiw sync` |
+| aiw 二进制自身（读取 GitHub Release 最新发布） | `aiw update`（先 `aiw update --check` 可预览） | 读取 GitHub Release latest → 下载当前平台发布包 → 校验 SHA256 与版本输出 → 替换自身；`--force` 同版本/本地更高时强制安装最新发布版；需能访问 GitHub（代理走 `HTTPS_PROXY`）且二进制目录可写 |
+| 平台内核（规范/角色/技能/命令模板升级到新 aiw 版本） | `aiw install <工作区根或仓库路径> --update --hooks` | 新内核随新版 aiw 携带，需要新模板时先 `aiw update`；只覆盖 `AGENTS.md` + `rules/agents/skills/commands`，**保留** `memory/` 与 `config.json`，随后自动 `aiw sync` |
 | 初始化配置（新增工程/仓库、调整 AI 工具、改首选模型） | 改 `workspace.json` 后重跑 `aiw init workspace.json --hooks` | 已克隆仓库跳过；已有 `.ai/` 转升级（memory 保留）；`aiTools` 变更自动清理关闭适配器的生成物；hub 模式仅克隆新项目仓库并合并 `workspace.json` 快照 |
 | hub 工作区增删工程 | `aiw project add <code>` / `aiw project remove <code> [--delete-dirs]` / `aiw project list` | init 之后随时新增（按 registry 克隆）或移除工程；`add` 重复执行即对账（补克隆、清理 registry 已移除的仓库条目）；`remove` 默认保留克隆目录 |
-| 产品组知识库（hub 模式：产品规范、产品记忆、registry、docs） | 工作区根执行 `aiw hub pull`，再 `aiw sync` | 拉取后 `aiw branch status/sync` 自动采用 registry 最新基线（无需重跑 init）；平台内核升级需对 hub 根执行 `aiw install . --update --hooks` 并提 PR |
+| 产品组知识库（hub 模式：产品规范、产品记忆、registry、docs） | 工作区根执行 `aiw hub pull`，再 `aiw sync` | 拉取后 `aiw branch status/sync` 自动采用 registry 最新基线（无需重跑 init）；平台内核升级需先 `aiw update`，再对 hub 根执行 `aiw install . --update --hooks` 并提 PR |
 | 单个已有仓库的 `.ai/` | `aiw install <仓库路径> --update --hooks` | in-repo 单仓库布局的升级方式 |
 | 项目代码/分支基线 | 子仓库内 `git pull`；基线合入用 `aiw branch sync --apply` | `aiw branch status` 查看落后项 |
 
 注意：重跑 `aiw init` 会按配置重写 `.ai/config.json` 的项目信息/`aiTools`/`adapters`，手工改过这些字段的请同步改到 `workspace.json` 配置里；只升级内核则用 `aiw install --update`。
 
 ```bash
-# 典型：aiw 升级到新版本后更新已有项目
+# 典型：先自更新 aiw 到 GitHub Release 最新版，再更新已有项目内核
+aiw update
 aiw install /path/to/your-project --update --hooks
 
 # 在目标目录内可省略 install 与目录（等价于 aiw install . --update --hooks）
@@ -90,7 +92,7 @@ aiw --update --hooks
 
 升级后把 `.ai/` 与适配层变更提交到对应仓库（生成的适配层文件带 `GENERATED` 标记，禁止手改）。
 
-> 以上更新与运维操作已内置到 AI（`.ai/skills/aiw-ops/SKILL.md` 及 `/update`、`/aiw` 命令）：直接对 AI 说"更新工作区"、"拉取产品知识库"、"把 or 工程加进来"、"查看/下发产品基线"即可自动执行；表格用于理解各命令含义或手工执行。
+> 以上更新与运维操作已内置到 AI（`.ai/skills/aiw-ops/SKILL.md` 及 `/update`、`/aiw` 命令）：直接对 AI 说"更新 aiw"、"更新工作区"、"拉取产品知识库"、"把 or 工程加进来"、"查看/下发产品基线"即可自动执行；表格用于理解各命令含义或手工执行。
 
 ## 五、常见问题
 
