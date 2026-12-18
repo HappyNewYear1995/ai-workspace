@@ -20,7 +20,7 @@ package_one() {
   local dir="$PKG/aiw-$VERSION-$plat"
   mkdir -p "$dir/docs" "$dir/mcp"
   cp "$bin" "$dir/$outname"
-  cp README.md workspace.example.json workspace.hub.example.json registry.example.json "$dir/"
+  cp README.md LICENSE workspace.example.json workspace.hub.example.json registry.example.json "$dir/"
   cp docs/getting-started.md docs/hub-guide.md "$dir/docs/"
   cp mcp/mcp.example.json "$dir/mcp/"
   local src dst

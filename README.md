@@ -11,6 +11,7 @@
 ```
 AI-WORKSPACE/
 ├── README.md
+├── LICENSE                    # MIT 开源授权
 ├── go.mod                     # Go 模块（构建 aiw 用）
 ├── main.go                    # CLI 入口：init / install / sync / hub / branch / version
 ├── initws.go                  # 工作区初始化（配置驱动 + 交互式 + hub/registry 解析）
@@ -162,3 +163,7 @@ aiw sync
 2. **项目接入**：新工程 `aiw init` 一步到位，存量项目 `aiw install`；成员从 `dist/` 取对应平台二进制，无需安装任何运行时；
 3. **升级**：本仓库更新后，项目中重跑 `aiw install <dir> --update`（只覆盖 rules/agents/skills/commands，保留 memory 与本地 config）；
 4. **经验回流**：项目里的 `memory/lessons/` 定期提 PR 回本仓库 `template/.ai/memory/lessons/`，让全团队受益。
+
+## 开源授权
+
+本项目基于 [MIT License](LICENSE) 开源。
