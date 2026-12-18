@@ -1,0 +1,107 @@
+# 团队接入指南（Getting Started）
+
+面向第一次接触本工作区的团队成员，10 分钟完成接入。
+
+## 〇、获取 aiw 二进制
+
+从本仓库 `dist/` 取对应平台文件（Windows `aiw.exe`、Linux `aiw-linux`、macOS `aiw-darwin` / `aiw-darwin-arm64`），放入 PATH 或项目工具目录。**无任何运行时依赖**，只需本机装有 git（克隆仓库用）。
+
+## 一、初始化工程工作区（新工程推荐路径）
+
+新工程建议用工作区初始化器一步到位，而不是逐仓库安装：
+
+```bash
+# 交互式（逐项输入工程编码/名称/仓库/AI 工具/首选模型）
+aiw init
+
+# 或配置文件驱动（复制 workspace.example.json 修改后执行，CI 可用）
+aiw init workspace.json --hooks
+```
+
+生成结果：
+
+```
+<root>/<工程编码>/
+├── .ai/                  # 完整规范内核（多仓库时在工作区根；单仓库时在仓库内）
+├── AGENTS.md / CLAUDE.md / .claude/ / .cursor/ / .github/   # 按 aiTools 选择生成
+├── workspace.json        # 工程注册表快照（多仓库布局）
+├── <后端仓库>/           # 克隆完成，含指针 AGENTS.md + Git 钩子
+├── <前端仓库>/
+└── <移动端仓库>/
+```
+
+要点：
+
+- **AI 工具选择**：`aiTools` 只生成所选工具的适配文件（qoder/claude/cursor/copilot）；后续改选择，编辑 `.ai/config.json` 后重跑 `aiw sync`，关闭的适配文件会被自动清理；
+- **首选模型**：`preferredModel` 记录团队选型，展示在生成的 AGENTS.md 项目信息里；
+- **子仓库指针**：多仓库布局下各子仓库的 `AGENTS.md` 指向 `../.ai/`，单独克隆某仓库时按其中说明回退到本地安装；
+- **幂等续跑**：克隆失败（网络/凭据）修复后重跑同一命令，已完成的步骤自动跳过；
+- **配置暂存**：交互式 `aiw init` 采集完成后把配置暂存为当前目录 `workspace.init.json`；失败时只需编辑该文件中的错误项，然后 `aiw init workspace.init.json` 重跑（再次交互式 `aiw init` 也会提示直接复用暂存配置，可先改文件再回车）——不必每次重填全部问答。
+
+> **多交付组 / 多分支协作**（一个产品组下多个交付组、项目从产品分支拉分支开发）：使用产品组知识库仓库（hub）+ `registry.json` 关联表 + `aiw hub pull` / `aiw branch status|sync`。配置见 `workspace.hub.example.json`，完整流程见 [hub-guide.md](hub-guide.md)。
+
+## 二、给已有项目接入（项目负责人做一次）
+
+```bash
+# 1. 安装（含 Git 钩子）
+aiw install /path/to/your-project --hooks --project-name your-project
+
+# 2. 编辑项目内 .ai/config.json：填写 project.description，按需调整 aiTools/adapters
+
+# 3. 重新同步后提交生成物
+cd /path/to/your-project
+aiw sync
+git add .ai AGENTS.md CLAUDE.md .claude .cursor .github scripts
+git commit -m "chore: 接入团队 AI 工作区"
+```
+
+接入后各工具即自动生效：Qoder/Codex 读根 `AGENTS.md`，Claude Code 读 `CLAUDE.md` + `.claude/`，Cursor 读 `.cursor/rules/`，Copilot 读 `.github/copilot-instructions.md`。
+
+## 三、日常使用（所有成员）
+
+- **无感生效**：规范与记忆随仓库克隆自动到位，无需本地配置；
+- **斜杠命令**：支持命令的工具中可用 `/review`、`/release`、`/triage`、`/remember`；
+- **口头触发**：对 AI 说"发版检查"、"排查这个 bug"会命中对应 Skill；
+- **沉淀经验**：解决完棘手问题后跑一次 `/remember`，让全团队不再踩同一个坑。
+
+## 四、更新已初始化的工程/工作区
+
+按要更新的内容选择对应命令（均为幂等，可重复执行）：
+
+| 要更新什么 | 命令（在对应目录执行） | 说明 |
+|---|---|---|
+| 平台内核（规范/角色/技能/命令模板升级到新 aiw 版本） | `aiw install <工作区根或仓库路径> --update --hooks` | 只覆盖 `AGENTS.md` + `rules/agents/skills/commands`，**保留** `memory/` 与 `config.json`，随后自动 `aiw sync` |
+| 初始化配置（新增工程/仓库、调整 AI 工具、改首选模型） | 改 `workspace.json` 后重跑 `aiw init workspace.json --hooks` | 已克隆仓库跳过；已有 `.ai/` 转升级（memory 保留）；`aiTools` 变更自动清理关闭适配器的生成物；hub 模式仅克隆新项目仓库并合并 `workspace.json` 快照 |
+| hub 工作区增删工程 | `aiw project add <code>` / `aiw project remove <code> [--delete-dirs]` / `aiw project list` | init 之后随时新增（按 registry 克隆）或移除工程；`add` 重复执行即对账（补克隆、清理 registry 已移除的仓库条目）；`remove` 默认保留克隆目录 |
+| 产品组知识库（hub 模式：产品规范、产品记忆、registry、docs） | 工作区根执行 `aiw hub pull`，再 `aiw sync` | 拉取后 `aiw branch status/sync` 自动采用 registry 最新基线（无需重跑 init）；平台内核升级需对 hub 根执行 `aiw install . --update --hooks` 并提 PR |
+| 单个已有仓库的 `.ai/` | `aiw install <仓库路径> --update --hooks` | in-repo 单仓库布局的升级方式 |
+| 项目代码/分支基线 | 子仓库内 `git pull`；基线合入用 `aiw branch sync --apply` | `aiw branch status` 查看落后项 |
+
+注意：重跑 `aiw init` 会按配置重写 `.ai/config.json` 的项目信息/`aiTools`/`adapters`，手工改过这些字段的请同步改到 `workspace.json` 配置里；只升级内核则用 `aiw install --update`。
+
+```bash
+# 典型：aiw 升级到新版本后更新已有项目
+aiw install /path/to/your-project --update --hooks
+
+# 在目标目录内可省略 install 与目录（等价于 aiw install . --update --hooks）
+aiw --update --hooks
+```
+
+升级后把 `.ai/` 与适配层变更提交到对应仓库（生成的适配层文件带 `GENERATED` 标记，禁止手改）。
+
+## 五、常见问题
+
+**Q：项目已有自己的 AGENTS.md / CLAUDE.md 怎么办？**
+同步器不会覆盖无 `GENERATED` 标记的文件（日志中显示 `skip`）。建议把自有内容合并进 `.ai/AGENTS.md` 后删除旧文件，或手动整合。
+
+**Q：能只用部分规范吗？**
+可以。`.ai/config.json` 里关掉不需要的 adapter（或用 `aiTools` 让 init 自动设置），重跑 `aiw sync` 即自动清理关闭的适配文件；不需要的 rules 直接删除后重跑 sync。
+
+**Q：钩子拦截误报怎么办？**
+`git commit --no-verify` 跳过单次，并在 PR 描述中说明。频繁误报请把模式反馈给本仓库维护者调整。
+
+**Q：memory 会不会泄露敏感信息？**
+记忆写入遵守 `.ai/rules/security.md`：禁止记录密钥、内网地址、真实用户数据。评审记忆类 PR 时按此把关。
+
+**Q：没有 Go 环境能用吗？**
+能。使用者只需要 `dist/` 里的二进制；只有维护本仓库、需要重新构建 aiw 的人才需要 Go 1.26+。

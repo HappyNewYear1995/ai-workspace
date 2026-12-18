@@ -1,0 +1,48 @@
+{
+  "$comment": "工程工作区配置示例。复制为 workspace.json 并按实际修改后运行: aiw init workspace.json。多工程可在 projects 中并列；aiTools 可选值 qoder/claude/cursor/copilot（空=全部）；layout: auto(单仓库装入仓库内,多仓库用工作区布局)/workspace/in-repo。接入产品组知识库(hub)见 workspace.hub.example.json。",
+  "root": "./workspaces",
+  "hooks": true,
+  "aiTools": ["qoder", "claude", "cursor"],
+  "preferredModel": "",
+  "layout": "auto",
+  "projects": [
+    {
+      "code": "demo-mall",
+      "name": "示例商城",
+      "description": "前后端分离 + 移动端的示例工程",
+      "repos": [
+        {
+          "name": "demo-mall-backend",
+          "type": "backend",
+          "url": "git@example.com:team/demo-mall-backend.git",
+          "branch": "main"
+        },
+        {
+          "name": "demo-mall-frontend",
+          "type": "frontend",
+          "url": "git@example.com:team/demo-mall-frontend.git",
+          "branch": "main"
+        },
+        {
+          "name": "demo-mall-app",
+          "type": "mobile",
+          "url": "git@example.com:team/demo-mall-app.git",
+          "branch": "develop"
+        }
+      ]
+    },
+    {
+      "code": "demo-ops",
+      "name": "示例单工程",
+      "description": "前后端不分离的单仓库工程，layout=auto 时 .ai/ 直接装入仓库",
+      "repos": [
+        {
+          "name": "demo-ops",
+          "type": "fullstack",
+          "url": "git@example.com:team/demo-ops.git",
+          "branch": "main"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+# 模板与生成物统一 LF 行尾（Windows 检出 autocrlf 下避免 CR 被打进 go:embed 与生成文件）
+* text=auto eol=lf
+hooks/* text eol=lf
+*.sh text eol=lf
+*.zip binary
+dist/* binary
+release/* binary

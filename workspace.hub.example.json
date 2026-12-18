@@ -1,0 +1,16 @@
+{
+  "$comment": "hub 工作区配置示例：复制为 workspace.json 修改后运行 aiw init workspace.json --hooks。工作区根=产品组知识库仓库(hub)克隆（含 registry.json 与产品层 .ai/）；projects 里只需写 project 编码，仓库列表/分支/基线从 hub 的 registry.json 解析，本地非空字段可覆盖 registry。",
+  "root": "./workspaces",
+  "hub": {
+    "url": "git@example.com:product/peri-aid-hub.git",
+    "branch": "main",
+    "name": "peri-aid-hub"
+  },
+  "hooks": true,
+  "aiTools": ["qoder", "claude", "cursor"],
+  "preferredModel": "",
+  "projects": [
+    { "project": "or" },
+    { "project": "icu", "preferredModel": "claude-sonnet-4.5" }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "$comment": "产品组知识库仓库（hub）根目录 registry.json 模板：维护 产品 / 交付组 / 项目 / 版本分支 关联表。复制到 hub 仓库根改名 registry.json 按实际修改；base.commit 用 git rev-parse --short HEAD 取产品分支当前提交，每次下发合并后更新并提 PR。",
+  "product": "peri-aid",
+  "name": "瑞智围术期决策辅助系统",
+  "description": "围术期决策辅助产品线",
+  "productRepo": "git@example.com:product/peri-aid-hub.git",
+  "branchConvention": "proj/<project-code>",
+  "branches": [
+    { "version": "1.2", "branch": "release/1.2", "stage": "active" },
+    { "version": "1.1", "branch": "release/1.1", "stage": "maintenance" }
+  ],
+  "groups": [
+    { "code": "delivery-a", "name": "交付一组" },
+    { "code": "delivery-b", "name": "交付二组" }
+  ],
+  "projects": [
+    {
+      "code": "or",
+      "name": "手术室决策项目",
+      "description": "交付给甲医院的围术期决策项目",
+      "group": "delivery-a",
+      "base": { "version": "1.2", "branch": "release/1.2", "commit": "3f2c9a1" },
+      "branch": "proj/or",
+      "repos": [
+        {
+          "name": "or-backend",
+          "type": "backend",
+          "url": "git@example.com:product/or-backend.git",
+          "branch": "proj/or"
+        },
+        {
+          "name": "or-frontend",
+          "type": "frontend",
+          "url": "git@example.com:product/or-frontend.git",
+          "branch": "proj/or"
+        }
+      ]
+    },
+    {
+      "code": "icu",
+      "name": "重症监护决策项目",
+      "description": "交付给乙医院的重症项目",
+      "group": "delivery-b",
+      "base": { "version": "1.2", "branch": "release/1.2", "commit": "3f2c9a1" },
+      "branch": "proj/icu",
+      "repos": [
+        {
+          "name": "icu-backend",
+          "type": "backend",
+          "url": "git@example.com:product/icu-backend.git",
+          "branch": "proj/icu"
+        }
+      ]
+    }
+  ]
+}

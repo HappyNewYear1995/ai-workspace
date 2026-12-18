@@ -1,0 +1,32 @@
+#!/bin/sh
+# 团队共享 pre-commit：扫描暂存内容中的疑似密钥/凭据。
+# 由 AI-WORKSPACE 安装，来源 hooks/pre-commit；修改请回模板仓库改。
+set -eu
+
+PATTERNS='AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|(api[_-]?key|secret|token|passwd|password)[[:space:]]*[=:][[:space:]]*["'"'"'][A-Za-z0-9/+_=-]{16,}'
+
+STAGED=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$STAGED" ] && exit 0
+
+FAIL=0
+for f in $STAGED; do
+  # 跳过二进制与锁文件
+  case "$f" in
+    *.png|*.jpg|*.jpeg|*.gif|*.ico|*.pdf|*.zip|*.gz|*.exe|*.dll|*.so|*.dylib) continue ;;
+    *lock.json|*.sum|*.lock) continue ;;
+  esac
+  [ -f "$f" ] || continue
+  if MATCH=$(git diff --cached -- "$f" | grep -E -i "$PATTERNS" | head -3) && [ -n "$MATCH" ]; then
+    echo "[pre-commit] 疑似密钥/凭据出现在暂存文件: $f"
+    echo "$MATCH" | sed 's/^/    /'
+    FAIL=1
+  fi
+done
+
+if [ "$FAIL" -ne 0 ]; then
+  echo ""
+  echo "[pre-commit] 提交被拦截。确认是误报时可跳过单次检查（需团队约定允许）："
+  echo "    git commit --no-verify   # 仅限误报，事后须在 PR 说明"
+  exit 1
+fi
+exit 0

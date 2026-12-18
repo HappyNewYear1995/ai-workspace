@@ -1,0 +1,433 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+func saveSnapshot(dir string, snap *wsSnapshot) error {
+	b, err := json.MarshalIndent(snap, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "workspace.json"), append(b, '\n'), 0o644)
+}
+
+func findSnapProject(snap *wsSnapshot, code string) int {
+	for i, p := range snap.Projects {
+		if p.Code == code || p.Project == code {
+			return i
+		}
+	}
+	return -1
+}
+
+func findRegistryProject(reg *registry, code string) *wsProject {
+	if reg == nil {
+		return nil
+	}
+	for i := range reg.Projects {
+		rp := &reg.Projects[i]
+		if rp.Code == code || rp.Project == code {
+			return rp
+		}
+	}
+	return nil
+}
+
+func workspaceUsesHooks(snap *wsSnapshot, dir string) bool {
+	if snap.Hooks {
+		return true
+	}
+	for _, p := range snap.Projects {
+		for _, r := range p.Repos {
+			if fileExists(filepath.Join(dir, r.Name, "scripts", "git-hooks")) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func runProjectList(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	snap, err := loadSnapshot(abs)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("%s 下没有 workspace.json（先执行 aiw init 生成工作区）", abs)
+		}
+		return err
+	}
+	fmt.Printf("[aiw project list] 工作区: %s（产品: %s，工程 %d 个）\n", abs, snap.Product, len(snap.Projects))
+	for _, p := range snap.Projects {
+		base := "-"
+		if p.Base != nil && p.Base.Branch != "" {
+			base = p.Base.Branch
+			if p.Base.Version != "" {
+				base = p.Base.Version + "@" + base
+			}
+			if p.Base.Commit != "" {
+				base += "@" + p.Base.Commit
+			}
+		}
+		var repos []string
+		for _, r := range p.Repos {
+			st := "已克隆"
+			if !fileExists(filepath.Join(abs, r.Name, ".git")) {
+				st = "未克隆"
+			}
+			repos = append(repos, r.Name+"("+st+")")
+		}
+		group := p.Group
+		if group == "" {
+			group = "-"
+		}
+		fmt.Printf("  %-12s %-16s 组:%-12s 基线:%-20s 仓库: %s\n", p.Code, p.Name, group, base, strings.Join(repos, ", "))
+	}
+	return nil
+}
+
+// loadWorkspaceForAdd 读取工作区快照；若目录是刚克隆的 hub 知识库（有 registry.json 但还没有
+// workspace.json），则生成初始快照，便于直接 project add 起步。
+func loadWorkspaceForAdd(abs string) (*wsSnapshot, error) {
+	snap, err := loadSnapshot(abs)
+	if err == nil {
+		return snap, nil
+	}
+	if !os.IsNotExist(err) {
+		return nil, err
+	}
+	if fileExists(filepath.Join(abs, "registry.json")) {
+		s := &wsSnapshot{GeneratedBy: "AI-WORKSPACE aiw project"}
+		if reg, e := loadRegistry(abs); e == nil && reg != nil {
+			s.Product = reg.Product
+		}
+		if fileExists(filepath.Join(abs, ".git")) {
+			url, _ := gitRaw(abs, "remote", "get-url", "origin")
+			branch, _ := gitRaw(abs, "rev-parse", "--abbrev-ref", "HEAD")
+			if url != "" {
+				s.Hub = &wsHub{Url: url, Branch: branch}
+			}
+		}
+		return s, nil
+	}
+	return nil, fmt.Errorf("%s 下既没有 workspace.json 也没有 registry.json（hub 工作区根应含其一；新建请先执行 aiw init）", abs)
+}
+
+// runProjectAdd 按 hub registry.json 新增或刷新（对账）一个工程：
+// 克隆缺失仓库、写指针、装钩子、清理 registry 已移除的仓库条目；保留已有工程的本地记忆与配置。
+func runProjectAdd(code, dir string, hooksFlag bool) error {
+	if code == "" {
+		return fmt.Errorf("用法: aiw project add <project-code> [dir] [--hooks]（省略参数进入交互式）")
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	snap, err := loadWorkspaceForAdd(abs)
+	if err != nil {
+		return err
+	}
+	reg, err := loadRegistry(abs)
+	if err != nil {
+		return fmt.Errorf("%s 缺少可用的 registry.json（project add 依赖 hub 注册表）", abs)
+	}
+	rp := findRegistryProject(reg, code)
+	if rp == nil {
+		var codes []string
+		for _, p := range reg.Projects {
+			codes = append(codes, p.Code)
+		}
+		return fmt.Errorf("registry.json 中没有工程 %q（可用: %s）", code, strings.Join(codes, ", "))
+	}
+	resolved := resolveProject(wsProject{Project: rp.Code}, reg)
+	if resolved.Code == "" {
+		resolved.Code = rp.Code
+	}
+	if resolved.Code == "" || len(resolved.Repos) == 0 {
+		return fmt.Errorf("registry 中工程 %q 缺少 code 或 repos", code)
+	}
+	if len(resolved.AiTools) == 0 {
+		resolved.AiTools = snap.AiTools
+	}
+	if resolved.PreferredModel == "" {
+		resolved.PreferredModel = snap.PreferredModel
+	}
+
+	idx := findSnapProject(snap, resolved.Code)
+	var removedRepos []string
+	if idx >= 0 {
+		exists := map[string]bool{}
+		for _, r := range resolved.Repos {
+			exists[r.Name] = true
+		}
+		for _, r := range snap.Projects[idx].Repos {
+			if !exists[r.Name] {
+				removedRepos = append(removedRepos, r.Name)
+			}
+		}
+	}
+
+	var report []string
+	useHooks := hooksFlag || workspaceUsesHooks(snap, abs)
+	fmt.Printf("[aiw project add] 工程 %s（%s）\n", resolved.Name, resolved.Code)
+	for _, repo := range resolved.Repos {
+		dest := filepath.Join(abs, repo.Name)
+		if !cloneRepo(repo, dest, &report) {
+			continue
+		}
+		r := writePointerAgentsMd(dest, repo, resolved)
+		prefix := "ok  "
+		if !strings.HasPrefix(r, "gen") {
+			prefix = "note"
+		}
+		report = append(report, fmt.Sprintf("%s  %s: 指针 AGENTS.md %s", prefix, repo.Name, r))
+		if useHooks {
+			installHooks(dest, &report)
+		}
+	}
+	if len(removedRepos) > 0 {
+		report = append(report, fmt.Sprintf("note  %s: registry 已移除仓库 %s（快照与 .gitignore 已清理，磁盘目录保留）", resolved.Code, strings.Join(removedRepos, ", ")))
+		removeGitignoreLines(filepath.Join(abs, ".gitignore"), removedRepos...)
+	}
+	upsertSnapshotProject(snap, resolved)
+	ignores := []string{".ai-local/", "workspace.json", stagedConfigName}
+	for _, r := range resolved.Repos {
+		ignores = append(ignores, r.Name)
+	}
+	ensureGitignore(filepath.Join(abs, ".gitignore"), ignores...)
+	if err := saveSnapshot(abs, snap); err != nil {
+		return err
+	}
+	if printReport(report) > 0 {
+		return fmt.Errorf("有失败项，修复后重跑同一命令即可续做（幂等）")
+	}
+	fmt.Printf("[aiw project add] 完成：%s 已写入工作区快照（%d 个仓库）。\n", resolved.Code, len(resolved.Repos))
+	return nil
+}
+
+func runProjectRemove(code, dir string, deleteDirs bool) error {
+	if code == "" {
+		return fmt.Errorf("用法: aiw project remove <project-code> [dir] [--delete-dirs]")
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	snap, err := loadSnapshot(abs)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("%s 下没有 workspace.json（先执行 aiw init 生成工作区）", abs)
+		}
+		return err
+	}
+	idx := findSnapProject(snap, code)
+	if idx < 0 {
+		return fmt.Errorf("workspace.json 中没有工程 %q", code)
+	}
+	p := snap.Projects[idx]
+	var names []string
+	for _, r := range p.Repos {
+		names = append(names, r.Name)
+	}
+	snap.Projects = append(snap.Projects[:idx], snap.Projects[idx+1:]...)
+	if err := saveSnapshot(abs, snap); err != nil {
+		return err
+	}
+	removeGitignoreLines(filepath.Join(abs, ".gitignore"), names...)
+	kept := 0
+	for _, r := range p.Repos {
+		rd := filepath.Join(abs, r.Name)
+		if deleteDirs {
+			if fileExists(rd) {
+				if err := os.RemoveAll(rd); err != nil {
+					fmt.Printf("  fail  %s: 删除目录失败（%v）\n", r.Name, err)
+				} else {
+					fmt.Printf("  ok    %s: 已删除克隆目录\n", r.Name)
+				}
+			}
+		} else if fileExists(rd) {
+			kept++
+		}
+	}
+	fmt.Printf("[aiw project remove] 已从工作区快照移除 %s（仓库: %s）\n", p.Code, strings.Join(names, ", "))
+	if !deleteDirs && kept > 0 {
+		fmt.Printf("  克隆目录仍保留在磁盘（共 %d 个）；如需同时删除加 --delete-dirs。\n", kept)
+	}
+	fmt.Println("  提示: registry.json 属于产品组知识库，如永久下架该工程请在 registry.json 删除对应条目并提 PR。")
+	return nil
+}
+
+// interactiveProjectAdd 交互式新增工程：选定工作区目录（默认当前目录）与 registry 中的工程编码
+func interactiveProjectAdd(dir string) error {
+	p := &prompter{sc: bufio.NewScanner(os.Stdin)}
+	if dir == "" {
+		d, err := p.ask("hub 工作区目录（含 workspace.json 或 registry.json，回车=当前目录）", ".")
+		if err != nil {
+			return err
+		}
+		dir = d
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	reg, err := loadRegistry(abs)
+	if err != nil {
+		return fmt.Errorf("%s 缺少可用的 registry.json（project add 依赖 hub 注册表；新建工作区请先 aiw init）", abs)
+	}
+	if len(reg.Projects) == 0 {
+		return fmt.Errorf("%s/registry.json 中没有任何工程", abs)
+	}
+	snap, _ := loadSnapshot(abs)
+	fmt.Printf("== 新增工程到 hub 工作区: %s ==\n", abs)
+	fmt.Println("registry 中可用工程：")
+	for _, rp := range reg.Projects {
+		mark := ""
+		if snap != nil && findSnapProject(snap, rp.Code) >= 0 {
+			mark = "（已在工作区，再选=对账刷新）"
+		}
+		name := rp.Name
+		if name == "" {
+			name = "-"
+		}
+		fmt.Printf("  %-16s %s%s\n", rp.Code, name, mark)
+	}
+	code, err := p.mustAsk("要添加的工程编码", func(v string) bool { return findRegistryProject(reg, v) != nil })
+	if err != nil {
+		return err
+	}
+	return runProjectAdd(code, abs, false)
+}
+
+// interactiveProjectRemove 交互式移除工程：从快照中选工程，并确认是否同时删除克隆目录
+func interactiveProjectRemove(dir string) error {
+	p := &prompter{sc: bufio.NewScanner(os.Stdin)}
+	if dir == "" {
+		d, err := p.ask("hub 工作区目录（含 workspace.json，回车=当前目录）", ".")
+		if err != nil {
+			return err
+		}
+		dir = d
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	snap, err := loadSnapshot(abs)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("%s 下没有 workspace.json（先执行 aiw init 生成 hub 工作区）", abs)
+		}
+		return err
+	}
+	if len(snap.Projects) == 0 {
+		fmt.Println("工作区当前没有任何工程，无需移除。")
+		return nil
+	}
+	fmt.Printf("== 移除 hub 工作区中的工程: %s ==\n当前工程：\n", abs)
+	for i, pr := range snap.Projects {
+		var repos []string
+		for _, r := range pr.Repos {
+			repos = append(repos, r.Name)
+		}
+		fmt.Printf("  %d) %-16s %s  仓库: %s\n", i+1, pr.Code, pr.Name, strings.Join(repos, ", "))
+	}
+	pick, err := p.mustAsk("要移除的工程（编码或序号）", func(v string) bool {
+		if findSnapProject(snap, v) >= 0 {
+			return true
+		}
+		var n int
+		if _, e := fmt.Sscanf(v, "%d", &n); e == nil && n >= 1 && n <= len(snap.Projects) {
+			return true
+		}
+		return false
+	})
+	if err != nil {
+		return err
+	}
+	code := pick
+	var n int
+	if _, e := fmt.Sscanf(pick, "%d", &n); e == nil && n >= 1 && n <= len(snap.Projects) {
+		code = snap.Projects[n-1].Code
+	}
+	ans, err := p.ask("同时删除克隆目录？(y/N，默认仅从快照移除、保留磁盘目录)", "n")
+	if err != nil {
+		return err
+	}
+	return runProjectRemove(code, abs, strings.ToLower(ans) == "y")
+}
+
+func runProjectCmd(args []string) error {
+	const usage = "用法: aiw project list [dir] | aiw project add [<project-code>|dir] [dir] [--hooks] | aiw project remove [<project-code>|dir] [dir] [--delete-dirs]（add/remove 省略工程编码进入交互式）"
+	if len(args) == 0 {
+		return fmt.Errorf("%s", usage)
+	}
+	sub := args[0]
+	var hooksFlag, deleteDirs bool
+	var pos []string
+	for _, a := range args[1:] {
+		switch a {
+		case "--hooks":
+			hooksFlag = true
+		case "--delete-dirs":
+			deleteDirs = true
+		default:
+			if strings.HasPrefix(a, "-") {
+				return fmt.Errorf("未知参数: %s", a)
+			}
+			pos = append(pos, a)
+		}
+	}
+	dir := "."
+	switch sub {
+	case "list":
+		if len(pos) > 1 {
+			return fmt.Errorf("%s", usage)
+		}
+		if len(pos) == 1 {
+			dir = pos[0]
+		}
+		return runProjectList(dir)
+	case "add":
+		if len(pos) > 2 {
+			return fmt.Errorf("%s", usage)
+		}
+		if len(pos) == 0 {
+			return interactiveProjectAdd("")
+		}
+		if len(pos) == 1 {
+			// 单参数：若是工作区目录（含 workspace.json 或 registry.json）则交互选工程，否则按工程编码
+			cand := pos[0]
+			if fileExists(cand) && (fileExists(filepath.Join(cand, "workspace.json")) || fileExists(filepath.Join(cand, "registry.json"))) {
+				return interactiveProjectAdd(cand)
+			}
+			return runProjectAdd(cand, ".", hooksFlag)
+		}
+		return runProjectAdd(pos[0], pos[1], hooksFlag)
+	case "remove":
+		if len(pos) > 2 {
+			return fmt.Errorf("%s", usage)
+		}
+		if len(pos) == 0 {
+			return interactiveProjectRemove("")
+		}
+		if len(pos) == 1 {
+			cand := pos[0]
+			if fileExists(cand) && fileExists(filepath.Join(cand, "workspace.json")) {
+				return interactiveProjectRemove(cand)
+			}
+			return runProjectRemove(cand, ".", deleteDirs)
+		}
+		return runProjectRemove(pos[0], pos[1], deleteDirs)
+	default:
+		return fmt.Errorf("未知子命令: %s（支持 list / add / remove）", sub)
+	}
+}

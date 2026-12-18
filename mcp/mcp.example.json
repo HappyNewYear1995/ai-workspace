@@ -1,0 +1,20 @@
+{
+  "$comment": "团队 MCP 服务器配置模板。复制到目标项目后按注释接入各工具：Claude Code → .mcp.json；Cursor → .cursor/mcp.json；Qoder → 应用内 MCP 设置。占位值 <...> 必须替换；含密钥的 env 用环境变量引用，禁止明文提交。",
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "<允许的目录绝对路径>"]
+    },
+    "git": {
+      "command": "uvx",
+      "args": ["mcp-server-git", "--repository", "<仓库路径>"]
+    },
+    "internal-api": {
+      "$comment": "示例：团队内部服务（工单系统/知识库/CI），按团队实际替换",
+      "url": "https://<internal-host>/mcp",
+      "headers": {
+        "Authorization": "Bearer ${TEAM_MCP_TOKEN}"
+      }
+    }
+  }
+}

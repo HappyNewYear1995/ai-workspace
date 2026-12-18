@@ -1,0 +1,22 @@
+{
+  "$comment": ".ai 工作区配置。adapters 控制 sync 生成哪些工具的适配文件（可由 init-workspace 按 aiTools 选择自动生成）。project 信息供规范文案与生成文件头部展示。repos 仅工作区布局下由 init-workspace 写入。",
+  "version": 1,
+  "project": {
+    "name": "my-project",
+    "language": "auto",
+    "description": "在 install 后修改为实际项目描述",
+    "aiTools": [],
+    "preferredModel": ""
+  },
+  "adapters": {
+    "agents": true,
+    "claude": true,
+    "cursor": true,
+    "copilot": true
+  },
+  "memory": {
+    "autoRead": true,
+    "lessonsDir": "memory/lessons",
+    "decisionsDir": "memory/decisions"
+  }
+}
